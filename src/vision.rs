@@ -17,6 +17,7 @@ pub fn capture(handle:Option<isize>)->Result<egui::ColorImage,String>{
  }
 }
 #[cfg(windows)]
+#[allow(dead_code)]
 pub fn physical_click(handle:Option<isize>,x:i32,y:i32)->Result<String,String>{
  use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ClientToScreen,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
  let h=handle.ok_or("Selectionnez une fenetre")? as HWND;
@@ -24,4 +25,5 @@ pub fn physical_click(handle:Option<isize>,x:i32,y:i32)->Result<String,String>{
  Ok("Clic physique envoye dans la session Windows ; reception a verifier".into())
 }
 #[cfg(not(windows))]pub fn capture(_:Option<isize>)->Result<egui::ColorImage,String>{Err("Windows requis".into())}
-#[cfg(not(windows))]pub fn physical_click(_:Option<isize>,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
+#[cfg(not(windows))]#[allow(dead_code)]
+pub fn physical_click(_:Option<isize>,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
