@@ -172,6 +172,7 @@ mod platform {
                     if self.bars[i].is_null() {
                         self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if ![5,9,10].contains(&i) {WS_EX_TRANSPARENT} else {0}, if ![5,9,10].contains(&i) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { complete=false; continue; }
+                        if i>=11 {let _=SetWindowDisplayAffinity(self.bars[i],0x11);}
                         
                     }
                     let bar=self.bars[i];
