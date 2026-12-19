@@ -1,10 +1,12 @@
 #[derive(Clone, Copy)]
 pub enum Command { Start, Pause, Stop }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum State { Running, Paused, Stopped }
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
     use windows_sys::Win32::Graphics::Dwm::DwmFlush;
-    use super::Command;
+    use super::{Command, State};
     unsafe extern "system" fn control_proc(h:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
         match msg {
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
@@ -14,7 +16,7 @@ mod platform {
         }
         DefWindowProcW(h,msg,wp,lp)
     }
-    unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32) -> bool {
+    unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32,state:State,seconds:u64) -> bool {
         let dc=CreateCompatibleDC(std::ptr::null_mut());
         if dc.is_null() { return false; }
         let mut info: BITMAPINFO=std::mem::zeroed();
@@ -28,7 +30,7 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {4=>0xff10151f,5=>0xff186957,6=>0xff644d23,7=>0xff703039,_=>0xff48d9b0});
+        pixels.fill(match i {4=>0xff10151f,5=>if state==State::Running {0xff26343b} else {0xff186957},6=>if state==State::Running {0xff644d23} else {0xff26343b},7=>if state==State::Stopped {0xff26343b} else {0xff703039},_=>0xff48d9b0});
         if i>=5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -38,11 +40,12 @@ mod platform {
         }
         if i==4 {
             for yy in 0..t { for xx in 0..w {
-                if xx<4 || (xx-18).abs()+(yy-16).abs()<=8 { pixels[(yy*w+xx) as usize]=0xff48d9b0; }
+                if xx<4 || (xx-18).abs()+(yy-16).abs()<=8 { pixels[(yy*w+xx) as usize]=match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}; }
             }}
             SetBkMode(dc,TRANSPARENT as i32);
             SetTextColor(dc,0x00f7ede5);
-            let text:Vec<u16>="OSAFARM".encode_utf16().collect();
+            let label=match state {State::Running=>"ACTIF",State::Paused=>"PAUSE",State::Stopped=>"ARRET"};
+            let text:Vec<u16>=format!("OSAFARM  |  {}  {:02}:{:02}:{:02}",label,seconds/3600,(seconds/60)%60,seconds%60).encode_utf16().collect();
             TextOutW(dc,36,8,text.as_ptr(),text.len() as i32);
             GdiFlush();
             for p in pixels { *p |= 0xff000000; }
@@ -53,14 +56,14 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 8], geometry: [Option<(i32,i32,i32,i32)>; 8] }
+    pub struct Outline { bars: [HWND; 8], geometry: [Option<(i32,i32,i32,i32)>; 8], visual: Option<(State,u64)> }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 8], geometry: [None; 8] } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 8], geometry: [None; 8], visual:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 8];
+            self.geometry = [None; 8]; self.visual=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
@@ -75,7 +78,7 @@ mod platform {
                 result
             }
         }
-        pub fn update(&mut self, target: Option<isize>) {
+        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64) {
             unsafe {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
@@ -89,13 +92,16 @@ mod platform {
                 wc.lpfnWndProc=Some(control_proc);
                 wc.lpszClassName=controls.as_ptr();
                 RegisterClassW(&wc);
-                let logo_fits = w >= 270 && t >= 80;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,156,32),(r.left+170,r.top+36,28,32),(r.left+200,r.top+36,28,32),(r.left+230,r.top+36,28,32)];
+                let logo_fits = w >= 390 && t >= 80;
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,32),(r.left+290,r.top+36,28,32),(r.left+320,r.top+36,28,32),(r.left+350,r.top+36,28,32)];
                 let mut changed=false;
+                let mut complete=true;
+                let visual_changed=self.visual!=Some((state,seconds));
+                let state_changed=self.visual.map(|v|v.0)!=Some(state);
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     if self.bars[i].is_null() {
                         self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if i<5 {WS_EX_TRANSPARENT} else {0}, if i<5 {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
-                        if self.bars[i].is_null() { continue; }
+                        if self.bars[i].is_null() { complete=false; continue; }
                         
                     }
                     let bar=self.bars[i];
@@ -103,12 +109,13 @@ mod platform {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
-                    if self.geometry[i] == Some((x,y,w,t)) { continue; }
-                    if !present(bar,i,x,y,w,t) { continue; }
-                    if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { continue; }
+                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !(i>=5 && state_changed) { continue; }
+                    if !present(bar,i,x,y,w,t,state,seconds) { complete=false; continue; }
+                    if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { complete=false; continue; }
                     self.geometry[i] = Some((x,y,w,t));
                     changed=true;
                 }
+                if complete { self.visual=Some((state,seconds)); }
                 if changed { let _=DwmFlush(); }
             }
         }
@@ -118,6 +125,6 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>) {} pub fn command(&mut self)->Option<super::Command> {None} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64) {} pub fn command(&mut self)->Option<super::Command> {None} }
 }
 pub use platform::Outline;
