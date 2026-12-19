@@ -146,3 +146,5 @@ Version 0.9.9 : capture après 350 ms, seuil OCR XP abaissé pour le texte color
 Version 0.10.0 : OCR numérique double lecture, normalisation des glyphes, diagnostic graphique des captures et masques dans Vision et OCR.
 
 Version 0.10.1 : lecture des lignes complètes niveau et XP, hauteurs proportionnelles 20 % et 18,5 % de la largeur.
+
+Version 0.10.2 : test manuel Z dans Vision et OCR, rectangles des candidats sans OCR ni validation clavier.
