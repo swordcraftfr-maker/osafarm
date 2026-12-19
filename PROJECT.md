@@ -118,3 +118,6 @@ Capture GDI écran limitée à la zone client active, plutôt que DC de fenêtre
 
 ## Etat v0.7.4
 Stabilisation temporelle du candidat et SetWindowDisplayAffinity sur les quatre bordures. Exclusion non garantie selon le mode de capture. Limites extérieures encore à affiner.
+
+## Etat v0.7.5
+Dimensions du candidat verrouillées après cinq observations proches ; tolérance de taille 8,3 %, position libre. Un changement d'échelle interne sans changement de résolution nécessite de relancer le test.
