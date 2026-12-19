@@ -136,3 +136,6 @@ Suivi avec préférence de continuité, ajustement de position par contraste loc
 
 ## Etat v0.7.10
 MonitorFromWindow et EnumDisplaySettingsW déterminent la fréquence nominale. Capture en test actualisée chaque seconde ; UI adaptée au moniteur. Pas de garantie de cadence réelle ni de synchronisation VBlank stricte.
+
+## Etat v0.7.11
+Filtre chromatique privilégiant des canaux rouge et vert proches, pour distinguer le panneau du décor cyan ; fermeture locale des interruptions du masque. Reconnaissance par motif toujours à développer.
