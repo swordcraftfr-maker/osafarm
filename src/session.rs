@@ -130,10 +130,18 @@ impl Session {
     pub fn pause(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
     pub fn stop(&mut self) { self.ocr_job=None;self.ocr_requested=false; self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn refresh_character(&mut self){if self.target.is_none()||self.ocr_job.is_some(){return;}self.ocr_requested=true;self.ocr_since=Instant::now();self.ocr_status="Activez le jeu ; ouverture C".into();self.panel_open_pending=self.panel.is_none();if let Some(h)=self.target{if self.running(){self.worker=Some(Worker::start(h,true));}}}
+    pub fn ocr_busy(&self)->bool { self.ocr_requested || self.ocr_job.is_some() }
+    pub fn panel_geometry(&self)->Option<vision::PanelRect>{self.panel}
     pub fn toggle_panel_test(&mut self){
-        if self.panel_test {self.panel_test=false;self.panel_message="Test arrêté ; rectangle masqué".into();if !self.ocr_requested{self.panel_open_pending=false;self.panel=None;}}
-        else if self.target.is_some(){self.panel_test=true;self.refresh_character();self.panel_message="Activez le jeu ; même lecture que Personnage".into();}
+        if self.target.is_none(){return;}
+        self.panel_test=!self.panel_test;
+        self.panel_message=if self.panel_test {"Activez le jeu et ouvrez C manuellement pour calibrer.".into()}else{"Diagnostic masqué".into()};
         if let Some(h)=self.target {if self.running(){self.worker=Some(Worker::start(h,self.panel_test||self.ocr_requested));}}
+    }
+    pub fn test_character_ocr(&mut self){
+        if self.ocr_busy()||self.target.is_none(){return;}
+        self.panel_test=true;
+        self.refresh_character();
     }
     pub fn tick(&mut self, selected:bool) {
         self.input.tick(self.target,selected);
