@@ -175,3 +175,6 @@ Lecture proportionnelle des six valeurs, sans veto chromatique des icônes ; rec
 
 ## Etat v0.8.10
 Analyse des trous fermés et proportions du glyphe PGM pour 0/8, uniquement en lecture isolée ou illisible. Désaccord sans corroboration reste inconnu. Validation réelle requise.
+
+## Etat v0.8.11
+Diagnostic visuel indépendant de l'envoi C ; test complet via actualisation partagée, boutons désactivés pendant lecture. Compilation Windows à confirmer.
