@@ -130,7 +130,7 @@ impl eframe::App for App {
                 if let Some(r) = self.region {
                     let map = |p: egui::Pos2| rect.min + egui::vec2(p.x*rect.width(), p.y*rect.height());
                     let overlay = egui::Rect::from_two_pos(map(r.min),map(r.max));
-                    ui.painter().rect_stroke(overlay, 0.0, egui::Stroke::new(2.0, egui::Color32::LIGHT_BLUE));
+                    ui.painter().rect_stroke(overlay, 0.0, egui::Stroke::new(2.0_f32, egui::Color32::LIGHT_BLUE));
                     ui.painter().text(overlay.min, egui::Align2::LEFT_BOTTOM, "OCR : zone manuelle", egui::FontId::proportional(12.0), egui::Color32::LIGHT_BLUE);
                 }
             } else { ui.label("Aucun apercu disponible."); }
