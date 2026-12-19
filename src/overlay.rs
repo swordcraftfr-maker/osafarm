@@ -66,7 +66,7 @@ mod platform {
             SetBkMode(dc,TRANSPARENT as i32);
             SetTextColor(dc,0x00ffffff);
             let lines:Vec<(&str,i32)>=match i {
-                8=>vec![("OSAFARM | Validation du clavier",14),(match phase {2=>"L'inventaire est-il ouvert ?",1=>"Test clavier en cours...",_=>if active {"Jeu actif - test disponible"}else{"En attente : activez le jeu"}},44)],
+                8=>vec![(if phase==3 {"OSAFARM | En attente"}else{"OSAFARM | Validation du clavier"},14),(match phase {3=>"Activez le jeu pour reprendre",2=>"L'inventaire est-il ouvert ?",1=>"Test clavier en cours...",_=>if active {"Jeu actif - test disponible"}else{"En attente : activez le jeu"}},44)],
                 9=>vec![(if phase==2 {"Oui - valider"}else{"Tester le clavier"},10)],
                 _=>vec![(if phase==2 {"Non - reessayer"}else{"Continuer"},10)]
             };
@@ -139,7 +139,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if (i>=8 && (panel.is_none() || r.right-r.left<400 || r.bottom-r.top<150 || (i>=9 && keyboard==Some(1)))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i>=8 && (panel.is_none() || r.right-r.left<400 || r.bottom-r.top<150 || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
