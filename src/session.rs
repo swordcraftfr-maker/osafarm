@@ -142,7 +142,7 @@ impl Session {
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None});
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
-                if let Some(s)=slot.take() { self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if self.panel_message.starts_with("Panneau détecté") {self.panel_message="Panneau non détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
+                if let Some(s)=slot.take() { self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if !self.panel_open_pending {self.panel_message="Aucun candidat visuel détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
             }
         }
     }
