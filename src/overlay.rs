@@ -94,6 +94,8 @@ mod platform {
                 RegisterClassW(&wc);
                 let logo_fits = w >= 320 && t >= 80;
                 let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,32),(r.left+290,r.top+36,28,32)];
+                let mut cursor:POINT=std::mem::zeroed();
+                let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
@@ -105,7 +107,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if i>=4 && !logo_fits {
+                    if (i>=4 && !logo_fits) || (i==4 && cursor_ok && cursor.x>=x-4 && cursor.x<x+w && cursor.y>=y-4 && cursor.y<y+t+4) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
