@@ -202,3 +202,6 @@ Test de pression Z temporisée via PostMessage. Réaction effective du jeu non c
 
 ## Etat v0.9.7
 Analyse visuelle uniquement ; résultats temporaires huit secondes, effacés à la perte de focus. Validation Windows requise.
+
+## Etat v0.9.8
+Pression Z maintenue pendant la capture, relâchement sur annulation et perte de focus ; HUD masqué au survol. Validation Windows requise.
