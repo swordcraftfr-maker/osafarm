@@ -160,3 +160,6 @@ Runtime OCR local versionné, provisionnement automatique par PowerShell, modèl
 
 ## Etat v0.8.5
 Provisionnement via winget, recherche des emplacements usuels et validation version/langue. Le modèle est celui du paquet, non vérifié par empreinte individuelle. Validation Windows requise.
+
+## Etat v0.8.6
+Icônes vectorielles originales rasterisées en mémoire, sans police ni ressource officielle. Échec de préparation OCR non bloquant ; version moteur toujours figée. Cause exacte de l'échec utilisateur non connue.
