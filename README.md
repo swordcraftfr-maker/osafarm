@@ -52,3 +52,5 @@ Correctif v0.5.8 : compilation Windows réussie selon utilisateur ; type f32 exp
 Version 0.5.9 : tests clavier I restaurés et exploration UI Automation via Windows PowerShell, invocation explicite par nom unique, worker avec délai maximal 15 s. Aucun focus demandé. F8 ne peut annuler une invocation UIA déjà lancée. Compilation et tests à confirmer.
 
 Version 0.6.0 : profil de raccourcis AZERTY éditable dans Paramètres, 24 sorts, I/Y/Z renseignés, autres touches à confirmer. Configuration en mémoire, non reliée à l'émission clavier. PostMessage I validé par utilisateur en arrière-plan en v0.5.9.
+
+Version 0.6.1 : paramètres en cartes adaptatives, recherche, catégories et deux barres de sorts distinctes. Compilation à vérifier.
