@@ -138,3 +138,5 @@ Version 0.9.5 : réaffichage de la validation clavier tant que la demande farmin
 Version 0.9.6 : pression Z temporisée à 80 ms, attente visuelle 1,2 s et diagnostic explicite si aucun bandeau reconnu.
 
 Version 0.9.7 : analyse des groupes, rectangles temporaires sur les lignes niveau/XP, meilleur en jaune, autres fiables en turquoise, lectures partielles en orange.
+
+Version 0.9.8 : maintien Z 2,5 s jusqu’à la capture, relâchement avant OCR ; HUD masqué au survol sauf Ctrl.
