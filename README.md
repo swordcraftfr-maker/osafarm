@@ -124,3 +124,5 @@ Version 0.8.10 : contrôle topologique complémentaire des chiffres isolés 0 et
 Version 0.8.11 : séparation du diagnostic visuel manuel et du test OCR complet, géométrie et résultats affichés. Moteur OCR inchangé.
 
 Version 0.9.0 : bouton Combat auto en mode observation, envoi Z et lecture niveau/XP des bandeaux. Aucun clic automatique tant que l'ancrage n'est pas validé.
+
+Version 0.9.1 : demande Combat auto conservée pendant une perte de focus ou de validation clavier ; reprise par nouvelle observation. Pause manuelle, arrêt, F8 ou second clic annulent la demande. Observation uniquement.
