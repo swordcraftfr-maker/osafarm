@@ -218,9 +218,10 @@ enum DecisionCommand { #[default] None, ToggleEngagement, ConfirmEnd }
 
 enum CombatInput<'a> { Key(&'a str), Click(i32,i32) }
 const COMBAT_CAPTURE_PERIOD: Duration = Duration::from_millis(250);
+const ACTIVE_TURN_CAPTURE_PERIOD: Duration = Duration::from_millis(125);
 const READY_RETRY_PERIOD: Duration = Duration::from_millis(750);
 const END_TURN_RETRY_PERIOD: Duration = Duration::from_millis(1200);
-const INVOCATION_FIRST_SCAN: Duration = Duration::from_millis(180);
+const INVOCATION_FIRST_SCAN: Duration = Duration::from_millis(80);
 const INVOCATION_PREVIEW_TIMEOUT: Duration = Duration::from_millis(900);
 const ENGAGEMENT_TIMEOUT: Duration = Duration::from_secs(4);
 const ENGAGEMENT_MAX_ATTEMPTS: usize = 2;
@@ -608,7 +609,8 @@ impl Session {
         let commanded=!matches!(command,DecisionCommand::None);
         let diagnostics=self.diagnostic_active();
         let period=if self.farm_manual {Duration::from_millis(200)}
-            else if self.in_combat || self.engage_at.is_some() || self.engage_armed {COMBAT_CAPTURE_PERIOD}
+             else if self.in_combat && self.turn_visual_active {ACTIVE_TURN_CAPTURE_PERIOD}
+             else if self.in_combat || self.engage_at.is_some() || self.engage_armed {COMBAT_CAPTURE_PERIOD}
             else {Duration::from_millis(500)};
         if !commanded && (!(self.farm_manual || self.running() && (!diagnostics || self.farm_requested))
             || self.farm_manual_at.is_some_and(|t|t.elapsed()<=period)) { return None; }

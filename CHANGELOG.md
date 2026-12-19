@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Tour actif : intervalle minimal entre captures ramené à 125 ms et premier contrôle de l’aperçu dès 80 ms ; la limite de 900 ms et la validation des cases restent inchangées.
 - Placement : quand F1 ne suffit pas et que PRÊT reste détecté, le deuxième essai clique au centre du bouton. Si le clavier n’est pas validé, le bouton détecté sert dès le premier essai. Trois envois maximum, aucun clic sur une grille seule.
 - Fin de tour : un seul clic de secours après 1,2 s si FIN DE TOUR est resté actif. Aucune relance si le bouton disparaît ou si la phase change.
 - Sorts d’invocation : la calibration sert de référence. Une icône nettement assombrie et désaturée est ignorée ; deux captures concordantes sont nécessaires pour passer le tour sur ce signal. Sans référence valide, les essais bornés restent utilisés.
