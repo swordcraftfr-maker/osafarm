@@ -17,6 +17,7 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
 ## Fiabilité des sessions (après 0.12.4)
+- PRÊT : sur placement stable, un clic sur le bouton détecté peut remplacer le deuxième F1, ou servir lorsque le clavier n’est pas validé. La cadence de 750 ms et le plafond global de trois envois sont conservés. La grille seule conserve le chemin clavier.
 - Disponibilité des sorts : comparaison de l’intérieur des icônes calibrées à dimensions identiques ; une baisse concordante de saturation et de luminosité sur la majorité des pixels colorés est requise, sans assimiler un écran noir à du gris. Les sorts déjà essayés sont séparés des sorts grisés. Le passage anticipé nécessite deux observations ; sans référence, aucun sort n’est réputé grisé.
 - Fin de tour : le masque des sorts essayés est réinitialisé après deux images consécutives du bouton inactif, pas sur une image ambiguë. La fin de tour utilise le raccourci validé ou le centre du bouton actif détecté. Une seule relance après 1,2 s, si le bouton est resté actif ; une image ambiguë annule la relance. Pas de fin automatique sans sort configuré.
 - Détection hors combat : la capture 2559 × 1439 d’Incarnam (Lac) rejoue zéro candidat à 24/1280 et 15 silhouettes visibles à 18/1280. Le correctif reste relatif à la largeur ; tests à trois tailles avec un petit monstre, une tache trop étroite et un décor plat. L’engagement en jeu n’est pas validé par ce rejeu.

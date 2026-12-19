@@ -730,14 +730,14 @@ impl Session {
             }
             self.result_seen=false;
              self.observe_inactive_turn(grey);
-             let (label,end_turn_center)=button.map_or((None,None),|button| {
+             let (label,action_center)=button.map_or((None,None),|button| {
                  let visual=button.visual_label(image);
                  if let Some(event)=self.action_ocr.diagnostic(button.label_mask(image),visual) {self.log_event(event);}
-                 (Some(visual),(visual==ActionLabel::EndTurn).then(||button.center()))
+                 (Some(visual),Some(button.center()))
              });
             // A positive combat signal is actionable without four generic map
             // frames after a blackout; the phase still needs consecutive evidence.
-             self.combat_frame(h,image,shortcuts,label,end_turn_center,placement_zone,act && positive && !self.farm_manual,send);
+             self.combat_frame(h,image,shortcuts,label,action_center,placement_zone,act && positive && !self.farm_manual,send);
             if positive {self.map_loading=false;}
         } else if was_in_combat {
             // Don't send engagement input on the frame that exited combat.
@@ -841,7 +841,7 @@ impl Session {
     }
 
     fn combat_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile,
-                     label:Option<ActionLabel>, end_turn_center:Option<(i32,i32)>, placement_zone:bool, act:bool,
+                     label:Option<ActionLabel>, action_center:Option<(i32,i32)>, placement_zone:bool, act:bool,
                     send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
         // After a spell has been attempted, a grid without HUD may be its
         // preview, not deployment: do not send F1 or select a new spell here.
@@ -878,7 +878,7 @@ impl Session {
          if placement {
              self.grey_spell_slots=0;
             if self.ready_attempts>=3 {
-                self.farm_notice="Placement : F1 manuel requis après trois tentatives".into();
+                 self.farm_notice="Placement : PRÊT manuel requis après trois tentatives".into();
                 if stable_placement && self.ready_retry_at.is_some_and(|at|Instant::now()>=at) {
                     self.ready_retry_at=None;
                     self.log_event("F1 UNCONFIRMED placement_still_visible attempts=3");
@@ -886,14 +886,18 @@ impl Session {
                 return;
             }
             if !stable_placement || self.ready_retry_at.is_some_and(|at|Instant::now()<at) {return;}
-            if self.input.keyboard_ready(h) {
-                self.ready_attempts+=1;
-                self.ready_retry_at=Some(Instant::now()+READY_RETRY_PERIOD);
-                let result=send(&self.input,h,CombatInput::Key("F1"));
-                self.log_event(&format!("ACTION F1 attempt={} result={result:?}",self.ready_attempts));
-                self.farm_notice=match self.record_send(result) {
-                    Ok(())=>{self.ready_sent=true;self.ready_last_sent=Some(Instant::now());"F1 transmis : attente du combat".into()},
-                    Err(_)=>"F1 non transmis".into(),
+             let keyboard=self.input.keyboard_ready(h);
+             let ready_center=action_center.filter(|_|label==Some(ActionLabel::Ready));
+             let click=ready_center.filter(|_|!keyboard || self.ready_attempts==1);
+             if keyboard || click.is_some() {
+                 self.ready_attempts+=1;
+                 self.ready_retry_at=Some(Instant::now()+READY_RETRY_PERIOD);
+                 let (action,event)=click.map_or((CombatInput::Key("F1"),"ACTION F1"),|(x,y)|(CombatInput::Click(x,y),"ACTION READY CLICK"));
+                 let result=send(&self.input,h,action);
+                 self.log_event(&format!("{event} attempt={} result={result:?}",self.ready_attempts));
+                 self.farm_notice=match self.record_send(result) {
+                     Ok(())=>{self.ready_sent=true;self.ready_last_sent=Some(Instant::now());"PRÊT envoyé : attente du combat".into()},
+                     Err(_)=>"PRÊT non transmis".into(),
                 };
             } else {self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}
             return;
@@ -903,7 +907,7 @@ impl Session {
          self.grey_spell_slots=grey_slots;
          if !stable_turn {return;}
          if self.end_turn_sent {
-             if let (Some(at),Some((x,y)))=(self.end_turn_sent_at,end_turn_center) {
+             if let (Some(at),Some((x,y)))=(self.end_turn_sent_at,action_center) {
                  if !self.end_turn_retried && at.elapsed()>=END_TURN_RETRY_PERIOD {
                      self.end_turn_retried=true;
                      let result=send(&self.input,h,CombatInput::Click(x,y));
@@ -931,7 +935,7 @@ impl Session {
              let key=shortcuts.end_turn_key();
              let (action,via)=if !key.is_empty() && self.input.keyboard_ready(h) {
                  (CombatInput::Key(key),"key")
-             } else if let Some((x,y))=end_turn_center {
+             } else if let Some((x,y))=action_center {
                  (CombatInput::Click(x,y),"button")
              } else {return;};
              self.end_turn_sent=true;
@@ -1485,6 +1489,32 @@ mod tests {
         assert_eq!(sent.get(),2);
         assert!(s.invocation_pending.is_none() && s.invocation_wait.is_some());
         assert_eq!(s.ready_attempts,0);
+    }
+
+    #[test]
+    fn unconfirmed_f1_uses_the_visible_ready_button_on_the_second_attempt() {
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        let profile=crate::shortcuts::Profile::default();
+        let frame=crate::combat_vision::tests::action_frame(false);
+        let center=crate::combat_vision::action_button(&frame).unwrap().center();
+        let calls=std::cell::Cell::new(0);
+        let tick=|s:&mut Session|s.farm_frame(1,&frame,&profile,true,&|_,_,input| {
+            match (calls.get(),input) {
+                (0,CombatInput::Key("F1"))=>{},
+                (1,CombatInput::Click(x,y))=>assert_eq!((x,y),center),
+                _=>panic!("envoi inattendu pendant le placement"),
+            }
+            calls.set(calls.get()+1);
+            Ok(())
+        });
+        tick(&mut s);
+        tick(&mut s);
+        tick(&mut s);
+        assert_eq!(calls.get(),1);
+        s.ready_retry_at=Some(Instant::now()-READY_RETRY_PERIOD);
+        tick(&mut s);
+        assert_eq!(calls.get(),2);
     }
 
     #[test]

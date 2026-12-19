@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Placement : quand F1 ne suffit pas et que PRÊT reste détecté, le deuxième essai clique au centre du bouton. Si le clavier n’est pas validé, le bouton détecté sert dès le premier essai. Trois envois maximum, aucun clic sur une grille seule.
 - Fin de tour : un seul clic de secours après 1,2 s si FIN DE TOUR est resté actif. Aucune relance si le bouton disparaît ou si la phase change.
 - Sorts d’invocation : la calibration sert de référence. Une icône nettement assombrie et désaturée est ignorée ; deux captures concordantes sont nécessaires pour passer le tour sur ce signal. Sans référence valide, les essais bornés restent utilisés.
 - Fin de tour : après une tentative bornée pour chaque invocation configurée, un sort sans aperçu valide ne retient plus le tour. Sur deux captures actives, OsaFarm utilise le raccourci configuré ou clique sur FIN DE TOUR s’il n’est pas utilisable. Deux captures du bouton inactif réarment les sorts ; une disparition isolée du bouton ne répète pas le clic.

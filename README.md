@@ -22,6 +22,8 @@ La détection hors combat inclut désormais les petites silhouettes mesurées su
 
 Pour un F1 lent, comparez `ACTION F1` avec `F1 PHASE_CHANGED` (tour actif observé et délai depuis le dernier envoi accepté), ou cherchez `F1 UNCONFIRMED` (placement toujours visible après le dernier délai). Ces lignes distinguent un envoi Win32 d’un changement d’écran ; elles ne mesurent pas un temps de réponse garanti.
 
+Si le placement reste visible après F1 et que PRÊT est détecté, le deuxième essai clique sur ce bouton (`ACTION READY CLICK`). Le bouton peut aussi servir si le clavier n’est pas validé. Une grille seule ne suffit jamais à déclencher un clic.
+
 Pour un sort muet, comparez `INVOCATION SELECT`, `INVOCATION SCAN` et `INVOCATION TARGET` ou `INVOCATION NO TARGET`. La recherche peut cliquer une case confirmée dès la première capture exploitable après 180 ms ; elle continue jusqu’à la capture suivant 900 ms si aucune case n’est confirmée. Un clic transmis ne confirme pas l’apparition de la créature.
 
 Si `INVOCATION SCAN` indique `before_not_floor`, `floor` donne le nombre de pixels de sol reconnus sur le nombre inspecté, `core_misses` les défauts dans le cœur, `before_blue` le bleu déjà visible avant la sélection et `center_rgb` la teinte centrale avant le sort. De petites irrégularités limitées au bord sont permises, pas un cœur masqué ni un aperçu déjà bleu.
