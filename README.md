@@ -176,3 +176,5 @@ Version 0.11.8 : détection du résultat limitée au combat verrouillé et diagn
 Version 0.11.9 : journal local osafarm-events.log à la racine du dépôt, événements d’action, changements d’état et rappel toutes les 10 secondes. Horodatage Unix UTC. Fichier ignoré par Git.
 
 Version 0.11.10 : Échap interdit pendant placement et avant cinq secondes après F1 ; confirmation OCR VICTOIRE en arrière-plan obligatoire.
+
+Version 0.11.11 : attente du chargement noir et de quatre captures non noires avant reprise. Journal MAP_LOADING / MAP_STABLE.
