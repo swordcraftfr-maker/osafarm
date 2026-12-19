@@ -121,3 +121,6 @@ Stabilisation temporelle du candidat et SetWindowDisplayAffinity sur les quatre 
 
 ## Etat v0.7.5
 Dimensions du candidat verrouillées après cinq observations proches ; tolérance de taille 8,3 %, position libre. Un changement d'échelle interne sans changement de résolution nécessite de relancer le test.
+
+## Etat v0.7.6
+Régression signalée en v0.7.5 ; suppression du rejet par taille verrouillée. Croissance brusque limitée à 8 px par observation, aucun rejet par taille dans le suivi.
