@@ -4,9 +4,8 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
-## Etat v0.3
-Selection de fenetre, capture GDI, apercu, test manuel PostMessage ou clic physique dans une VM, statistiques et groupes saisis manuellement, sauvegarde JSON, echantillon DofusDB.
-La v0.2.1 compilait selon le retour utilisateur. La v0.3 n'a pas ete compilee sous Windows. PostMessage ne fonctionne pas sur le client teste. La VM reste a configurer.
+## Etat v0.3.3
+Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide visuellement en v0.3.2 selon utilisateur. Panneau Session avec icones vectorielles, commandes colorees et etat de session. Compilation v0.3.3 non verifiee. OCR non implemente.
 
 ## Priorites
 1. Verifier compilation et tests Windows.
