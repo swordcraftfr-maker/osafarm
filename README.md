@@ -192,3 +192,8 @@ Version 0.12.2 : grille compacte, calibration F9 aux deux coins, miniatures capt
 Version 0.12.3 : survol masque les panneaux sauf Ctrl ; calibration Ctrl + clic aux deux coins, journal des points.
 
 Version 0.12.4 : correction des indices du HUD et quadrillage de calibration sur la barre originale lorsque Ctrl est maintenu.
+
+## Invocation automatique expérimentale (main, après 0.12.4)
+- Sélection par clic dans la barre calibrée en combat, masque des invocations, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms.
+- Détection du tour visuelle uniquement ; OCR du tour, confirmation de réussite, double calibration et passage automatique non implémentés.
+- Compilation et validation Windows non effectuées. Utilisation expérimentale uniquement.
