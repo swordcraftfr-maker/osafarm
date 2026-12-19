@@ -1,6 +1,6 @@
 use eframe::egui;
 #[derive(Debug)]
-pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32}
+pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32}
 fn dark(c:egui::Color32)->bool {c.r()<55&&c.g()<55&&c.b()<85&&c.b()>c.r().saturating_add(5)}
 pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  let (w,h)=(image.size[0],image.size[1]);
@@ -32,12 +32,12 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
    crate::character_ocr::read(&data,false,"7")
   };
   let title=read(y)?;if !title.to_lowercase().contains("niveau"){continue;}
-  let Some(level)=title.split_whitespace().last().and_then(|v|v.parse::<u32>().ok())else{continue;};
-  let xp=read(y+line)?;let upper=xp.to_uppercase();let Some(raw)=upper.strip_suffix("XP")else{continue;};
+  let level=title.split_whitespace().last().and_then(|v|v.parse::<u32>().ok()).unwrap_or(0);
+  let xp=read(y+line)?;let upper=xp.trim().to_uppercase();let raw=upper.strip_suffix("XP").unwrap_or("");
   let digits:String=raw.chars().filter(|c|!c.is_whitespace()).collect();
-  let Ok(xp)=digits.parse::<u32>()else{continue;};if xp==0{continue;}
-  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp});
+  let xp=digits.parse::<u32>().unwrap_or(0);
+  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line*2) as i32});
  }
- groups.sort_by_key(|g|(std::cmp::Reverse(g.xp),g.level));
+ groups.sort_by_key(|g|(std::cmp::Reverse(g.level>0&&g.xp>0),std::cmp::Reverse(g.xp),g.level));
  Ok(groups)
 }
