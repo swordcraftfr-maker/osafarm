@@ -190,7 +190,7 @@ impl Session {
             if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
                 self.farm_since=None;self.farm_job=None;
                 self.farm_notice=if !selected||inactive {"Combat auto : pause, jeu inactif"}else if !ready {"Combat auto : pause, validez le clavier"}else if self.ocr_busy() {"Combat auto : attente OCR personnage"}else{"Combat auto : session en pause"}.into();
-                if selected&&!ready&&!self.farm_keyboard_prompted {self.input.open_keyboard_prompt();self.farm_keyboard_prompted=true;}
+                if selected&&!ready&&self.input.keyboard_panel().is_none() {self.input.open_keyboard_prompt();self.farm_keyboard_prompted=true;}
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
                 self.farm_keyboard_prompted=false;
                 if let Some(h)=self.target {match self.input.show_groups(h){
