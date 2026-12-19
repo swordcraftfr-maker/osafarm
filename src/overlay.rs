@@ -12,6 +12,7 @@ mod platform {
         match msg {
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
             WM_LBUTTONUP => { SetWindowLongPtrW(h,GWLP_USERDATA,1); return 0; }
+            WM_NCHITTEST => return HTCLIENT as LRESULT,
             WM_LBUTTONDOWN => return 0,
             _ => {}
         }
@@ -72,7 +73,7 @@ mod platform {
                 SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();let mut rect=RECT{left:xx,top:yy+49,right:xx+92,bottom:yy+70};DrawTextW(dc,label.as_ptr(),label.len() as i32,&mut rect,DT_CENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
                 SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();let mut rect=RECT{left:xx,top:yy+29,right:xx+92,bottom:yy+49};DrawTextW(dc,value.as_ptr(),value.len() as i32,&mut rect,DT_CENTER|DT_SINGLELINE);
             }
-            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="COMBAT AUTOMATIQUE".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().take(43).collect();TextOutW(dc,12,238,msg.as_ptr(),msg.len() as i32);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
+            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="COMBAT AUTOMATIQUE".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().collect();let mut rect=RECT{left:12,top:234,right:300,bottom:260};DrawTextW(dc,msg.as_ptr(),msg.len() as i32,&mut rect,DT_WORDBREAK|DT_END_ELLIPSIS);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
         }
         if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.ends_with("|1")){"Annuler le combat auto"}else{"Lancer le combat auto"}}else{"Actualiser"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
         if i==5 {
