@@ -29,3 +29,6 @@ Ergonomie des sessions : cartes cliquables, indicateurs dessines, creation expli
 
 ## Etat v0.4.2
 Commandes natives de capture sur overlay BGRA/DWM, sans activation de la fenetre de commande. Routage vers la session proprietaire. Compilation et comportement des clics a verifier.
+
+## Etat v0.4.3
+Chronometre monotone par session, pause et reprise, remise a zero a l'arret. Bandeau actualise a la seconde et lors des changements d'etat. Compilation non verifiee.
