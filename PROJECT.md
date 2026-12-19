@@ -229,3 +229,6 @@ Conservation des candidats géométriques et affichage des propositions XP indiv
 
 ## Etat v0.11.0
 Détection chromatique et géométrique sans OpenCV. Cible proche du centre écran, pas de localisation personnage. Clic unique explicite, entrée en combat non vérifiée.
+
+## Etat v0.11.1
+Compteur de candidats visuels, dernière valeur conservée hors focus. Engagement à clic unique uniquement, session active requise. Pas de reconnaissance de fin de combat.
