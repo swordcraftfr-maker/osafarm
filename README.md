@@ -92,3 +92,5 @@ Version 0.7.8 : période cible 16 ms en test vision, actualisation overlay aprè
 Version 0.7.9 : priorité spatiale au candidat suivi, raffinement local par contraste des bordures, confirmation des grands sauts sur trois observations et maintien 800 ms. Validation Windows requise.
 
 Version 0.7.10 : fréquence cible du suivi adaptée au mode du moniteur du jeu, repli 60 Hz. Validation Windows requise.
+
+Version 0.7.11 : filtre chromatique bleu-violet calibré sur deux captures et fermeture morphologique locale. Validation Windows requise.
