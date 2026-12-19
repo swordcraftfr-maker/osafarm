@@ -140,11 +140,8 @@ fn components(
     })
 }
 
-fn ink(c: Color32) -> bool {
-    c.r().min(c.g()).min(c.b()) >= INK_MIN
-}
-
-fn has_end_turn_label(image: &ColorImage, button: Bounds) -> bool {
+fn has_end_turn_label(image: &ColorImage, button: Bounds, ink_min: u8) -> bool {
+    let ink = |c: Color32| c.r().min(c.g()).min(c.b()) >= ink_min;
     let stride = image.size[0];
     let (w, h) = (button.width(), button.height());
     let mut text = None::<Bounds>;
@@ -203,9 +200,45 @@ pub fn action_button(image: &ColorImage) -> Option<ActionButton> {
         .map(ActionButton)
 }
 
+/// A grey FIN DE TOUR can hold an existing combat, but never start one.
+pub fn inactive_action_button(image: &ColorImage) -> bool {
+    if !valid(image) {
+        return false;
+    }
+    components(image, |c| c.r() >= 60 && c.b() <= 155
+        && c.r().max(c.g()).max(c.b()) - c.r().min(c.g()).min(c.b()) <= 32)
+        .any(|button| between(button.height() as f32 / image.size[1] as f32, (0.02, 0.13))
+            && between(button.aspect(), (2.2, 5.0)) && button.fill() >= BUTTON_FILL
+            && has_end_turn_label(image, button, 160))
+}
+
+/// Placement without a readable HUD: require opposing tiles on the same grid.
+pub fn placement_zone(image: &ColorImage) -> bool {
+    if !valid(image) {
+        return false;
+    }
+    let [w, h] = image.size;
+    let tiles = |color: fn(Color32) -> bool| {
+        components(image, color).filter(move |tile| {
+            let (_, y) = tile.center();
+            y >= h as f32 / 12.0 && y <= h as f32 * 0.82
+                && tile.width() as f32 >= w as f32 * 0.025
+                && between(tile.aspect() * h as f32 / w as f32 * (1280.0 / 720.0), TILE_ASPECT)
+                && tile.fill() >= TILE_MIN_FILL && tile.fill() <= 0.65
+        })
+    };
+    let orange: Vec<_> = tiles(|c| {
+        c.r() > 200 && (66..165).contains(&c.g()) && c.b() < 85 && c.r() - c.g() > 65
+    }).collect();
+    !orange.is_empty() && tiles(|c| {
+        c.b() > 145 && c.g() >= 85 && c.b().saturating_sub(c.r()) > 85
+            && c.b().saturating_sub(c.g()) > 25
+    }).any(|blue| orange.iter().any(|&tile| grid_neighbors(image.size, blue, tile)))
+}
+
 impl ActionButton {
     pub fn visual_label(&self, image: &ColorImage) -> ActionLabel {
-        if has_end_turn_label(image, self.0) {
+        if has_end_turn_label(image, self.0, INK_MIN) {
             ActionLabel::EndTurn
         } else {
             ActionLabel::Ready
@@ -336,6 +369,31 @@ pub(crate) mod tests {
             }
         }
         frame
+    }
+
+    #[test]
+    fn grey_end_turn_is_not_a_green_action_button() {
+        let mut frame=action_frame(true);
+        for pixel in &mut frame.pixels {
+            if matches_rgb(*pixel,BUTTON_RGB) {*pixel=Color32::from_rgb(79,81,92);}
+            else if *pixel==Color32::WHITE {*pixel=Color32::from_rgb(180,180,181);}
+        }
+        assert!(inactive_action_button(&frame));
+        assert!(action_button(&frame).is_none());
+        assert!(!inactive_action_button(&ColorImage::new(frame.size,Color32::from_rgb(79,81,92))));
+    }
+
+    #[test]
+    fn placement_without_button_requires_opposing_tiles_aligned_to_the_grid() {
+        let mut frame=ColorImage::new([1280,720],STONE);
+        diamond(&mut frame,(500,300),55,27,BLUE);
+        assert!(!placement_zone(&frame));
+        diamond(&mut frame,(610,300),55,27,Color32::from_rgb(217,130,30));
+        assert!(!placement_zone(&frame));
+        diamond(&mut frame,(500,362),55,27,Color32::from_rgb(217,130,30));
+        assert!(placement_zone(&frame));
+        assert!(placement_zone(&stretch(&frame,2)));
+        assert!(action_button(&frame).is_none());
     }
 
     #[test]

@@ -23,6 +23,7 @@ impl Default for Profile {
 impl Profile {
   fn spell_row(&self,slot:usize)->Option<usize>{self.rows.iter().position(|r|r.spell_slot==Some(slot))}
   pub fn spell_key(&self,slot:usize)->&str { self.spell_row(slot).map_or("",|i|self.rows[i].key.as_str()) }
+  pub fn end_turn_key(&self)->&str { self.rows.iter().find(|r|r.label=="Passer son tour"&&!r.hold).map_or("",|r|r.key.trim()) }
 
  pub fn ui(&mut self,ui:&mut egui::Ui){
   let accent=egui::Color32::from_rgb(72,217,176);
