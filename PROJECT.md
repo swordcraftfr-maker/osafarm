@@ -211,3 +211,6 @@ Temporisation 350 ms ; diagnostic OCR brut des candidats. Seuil XP expérimental
 
 ## Etat v0.10.0
 Diagnostic conservé après expiration des rectangles. Découpes proportionnelles expérimentales et accord de deux lectures numériques requis. Validation Windows requise.
+
+## Etat v0.10.1
+OCR des deux lignes complètes, extraction par libellés et accord de deux lectures. Ratios estimés sur capture utilisateur, non validés en exécution.
