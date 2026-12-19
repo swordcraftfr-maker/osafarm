@@ -260,3 +260,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.1
 - Compteur permanent et interrupteur d’engagement sécurisé à clic unique.
+
+## 0.11.2
+- Détection du placement et envoi unique de F1.
