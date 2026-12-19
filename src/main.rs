@@ -92,35 +92,38 @@ impl Default for App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         egui::TopBottomPanel::top("header").show(ctx, |ui| { ui.heading("OSAFARM | Observation"); });
-        egui::SidePanel::left("controls").default_width(250.0).show(ctx, |ui| {
+        egui::SidePanel::left("controls").default_width(210.0).show(ctx, |ui| {
             ui::navigation(ui, &mut self.page);
             ui.separator();
-            ui.add_space(8.0);
+            ui.add_space(4.0);
             egui::Frame::none().fill(egui::Color32::from_rgb(26,35,49))
-                .rounding(10.0).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| {
+                .rounding(8.0).inner_margin(egui::Margin::same(8.0)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.heading("Session");
+                ui.spacing_mut().item_spacing=egui::vec2(5.0,5.0);
                 let (state,color)=if self.worker.is_some() { ("Observation",egui::Color32::from_rgb(72,217,176)) } else if self.status=="En pause" { ("En pause",egui::Color32::from_rgb(245,190,90)) } else { ("Inactif",egui::Color32::LIGHT_GRAY) };
                 ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Session").strong());
                     let (rect,_)=ui.allocate_exact_size(egui::vec2(10.0,10.0),egui::Sense::hover());
                     ui.painter().circle_filled(rect.center(),4.0,color);
                     ui.label(egui::RichText::new(state).color(color));
                 });
-                ui.separator();
-                ui.label(egui::RichText::new("FENÊTRE CIBLE").small().color(egui::Color32::LIGHT_GRAY));
+
                 let previous=self.target;
                 let label=self.windows.iter().find(|(h,_)|Some(*h)==self.target).map(|(_,t)|t.as_str()).unwrap_or("Sélectionner");
-                egui::ComboBox::from_id_salt("target").width(ui.available_width()).selected_text(label).show_ui(ui, |ui| {
+                ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("target").width((ui.available_width()-40.0).max(60.0)).selected_text(label).show_ui(ui, |ui| {
                     for (h,title) in &self.windows { ui.selectable_value(&mut self.target,Some(*h),title); }
                 });
                 if ui::session_button(ui,"Actualiser",0,true,egui::Color32::from_rgb(45,60,78)) { self.windows=windows(); }
+                });
                 if previous != self.target { self.worker=None; self.changed=None; self.latency=None; self.fps=0.0; self.status="Fenêtre sélectionnée".into(); }
-                ui.add_space(6.0);
+                ui.horizontal(|ui| {
                 if ui::session_button(ui,"Démarrer",1,self.target.is_some() && self.worker.is_none(),egui::Color32::from_rgb(24,105,87)) {
                     if let Some(h)=self.target { self.worker=Some(Worker::start(h)); }
                 }
                 if ui::session_button(ui,"Pause",2,self.worker.is_some(),egui::Color32::from_rgb(100,77,35)) { self.worker=None; self.fps=0.0; self.status="En pause".into(); }
                 if ui::session_button(ui,"Arrêt",3,self.target.is_some(),egui::Color32::from_rgb(112,48,57)) { self.worker=None; self.target=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+                });
             });
         });
         self.outline.update(self.target);
