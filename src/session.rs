@@ -16,6 +16,8 @@ impl Worker {
         let thread = std::thread::spawn(move || {
             use std::hash::{Hash, Hasher};
             let mut fingerprint = None;
+            let mut tracked:Option<vision::PanelRect>=None;
+            let mut last_seen=Instant::now();
             let mut changed = None;
             let mut count = 0;
             let mut fps = 0.0;
@@ -27,7 +29,13 @@ impl Worker {
                 let mut panel=None;
                 let status = match result {
                     Ok(image) => {
-                        if detect {panel=vision::character_panel(&image);}
+                        if detect {
+                            if let Some(next)=vision::character_panel(&image){
+                                last_seen=Instant::now();
+                                tracked=Some(match tracked {Some(old) if (old.0-next.0).abs()<=6 && (old.1-next.1).abs()<=6 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,_=>next});
+                            }else if last_seen.elapsed()>Duration::from_millis(450){tracked=None;}
+                            panel=tracked;
+                        }
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
                         for p in image.pixels.iter().step_by(16) { p.to_array().hash(&mut hash); }
                         let h = hash.finish();
