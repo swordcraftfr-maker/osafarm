@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+- Diagnostic manuel des clics par session, trois méthodes Win32.
+- Délai de préparation et annulation F8 avant émission.
+- Compilation non vérifiée.
+
+
 ## 0.4.6
 - Maintien de Ctrl pour conserver le bandeau visible au survol.
 - Indication clavier sous le chronometre.
