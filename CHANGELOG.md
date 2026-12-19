@@ -137,3 +137,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 ## 0.7.1
 - Test dédié de détection du panneau, ouverture C conditionnée au focus et clavier validé.
 - Filtrage des proportions du panneau.
+
+## 0.7.2
+- Remplacement du filtre de bande continue par régions connexes ; contour candidat orange renforcé.
