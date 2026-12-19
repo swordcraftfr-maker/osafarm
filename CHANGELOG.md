@@ -130,3 +130,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.6.9
 - Modernisation des panneaux centraux, typographie Segoe UI, coins arrondis et pause compacte.
+
+## 0.7.0
+- Détection expérimentale des limites du panneau Caractéristiques et contour de diagnostic.
