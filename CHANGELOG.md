@@ -245,3 +245,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.10.2
 - Test manuel des rectangles niveau et XP sans OCR.
+
+## 0.10.3
+- Détection manuelle continue et diagnostic des erreurs de capture.
