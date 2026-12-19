@@ -8,7 +8,7 @@ enum Action { Left, Right, Double }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode { Foreground, Background, Activate }
 pub struct Diagnostic {
-    key_pending:Option<(Instant,isize,Method)>,
+    key_pending:Option<(Instant,isize,Method,bool,i32,i32)>,
     mode:Mode, method: Method, action: Action, x:i32, y:i32, vm:bool,
     pending:Option<(Instant,isize,Method,Action,i32,i32,Mode)>,
     log:Vec<String>,
@@ -21,7 +21,7 @@ impl Default for Diagnostic {
 impl Diagnostic {
     pub fn cancel(&mut self) { self.armed=false; if self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn notice(&self)->Option<String> {
-        if let Some((at,_,_))=self.key_pending {return Some(format!("TEST CLAVIER I dans {} s | F8",at.saturating_duration_since(Instant::now()).as_secs()+1));}
+        if let Some((at,_,_,_,_,_))=self.key_pending {return Some(format!("TEST CLAVIER I dans {} s | F8",at.saturating_duration_since(Instant::now()).as_secs()+1));}
         if let Some((at,_,m,_,x,y,_))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
         self.notice.as_ref().filter(|(at,_)|*at>Instant::now()).map(|(_,s)|s.clone())
     }
@@ -29,9 +29,9 @@ impl Diagnostic {
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
         let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
         if !selected || emergency() {self.armed=false;self.cancel();return;}
-        if let Some((at,h,m))=self.key_pending {
+        if let Some((at,h,m,character,x,y))=self.key_pending {
             if target!=Some(h) {self.cancel();return;}
-            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m);self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
+            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m,character,x,y);self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
             return;
         }
         if pressed && self.armed && self.pending.is_none() && (self.method!=Method::Physical || self.vm) {
@@ -72,14 +72,15 @@ impl Diagnostic {
         ui.label("Armez le test, placez la souris dans le jeu, puis appuyez sur ² (ou F9).");
         if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none() && (self.method!=Method::Physical || self.vm),egui::Button::new(if self.armed {"Désarmer"} else {"Armer le raccourci"})).clicked(){self.armed=!self.armed;}
         if self.armed {ui.label("Test armé : ² / F9");}
-        let enabled=target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm);
+        let enabled=target.is_some() && self.pending.is_none() && self.key_pending.is_none() && (self.method!=Method::Physical || self.vm);
         if ui.add_enabled(enabled,egui::Button::new("Tester dans 3 secondes")).clicked() {
             self.armed=false; if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y,self.mode));}
         }
         if let Some((at,..))=self.pending {ui.label(format!("Test dans {:.1} s — F8 pour annuler",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler").clicked(){self.cancel();}}
         ui.separator();ui.heading("Clavier en arrière-plan");
         ui.label("Inventaire : touche I, sans activation du jeu.");
-        ui.horizontal(|ui| {for (label,m) in [("Tester I / PostMessage",Method::Post),("Tester I / SendMessage",Method::Send)] {if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none(),egui::Button::new(label)).clicked(){self.armed=false;if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m));}}}});
+        ui.label("Utilise les coordonnées du dernier ciblage souris. Viser une zone de jeu, pas un champ de texte.");
+        ui.horizontal_wrapped(|ui| {for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none(),egui::Button::new(label)).clicked(){self.armed=false;if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}}}});
         if let Some((at,_,_))=self.key_pending {ui.label(format!("Clavier dans {:.1} s",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler clavier").clicked(){self.cancel();}}
         ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
         egui::ScrollArea::vertical().max_height(240.0).show(ui,|ui|{for line in self.log.iter().rev(){ui.label(line);}});
@@ -174,25 +175,39 @@ fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,mode:Mode)->Result<String,
 fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,_:Mode)->Result<String,String>{execute(h,m,a,x,y,false)}
 
 #[cfg(windows)]
-fn inventory_key(target:isize,method:Method)->Result<String,String>{
+fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<String,String>{
     use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
     unsafe {
         let h=target as HWND;
         if IsWindow(h)==0 || IsWindowVisible(h)==0 || IsIconic(h)!=0 || emergency(){return Err("Clavier : cible indisponible ou annulation".into());}
-        let thread=GetWindowThreadProcessId(h,std::ptr::null_mut());
-        let mut info:GUITHREADINFO=std::mem::zeroed();
-        info.cbSize=std::mem::size_of::<GUITHREADINFO>() as u32;
-        let recipient=if thread!=0 && GetGUIThreadInfo(thread,&mut info)!=0 && !info.hwndFocus.is_null() && GetAncestor(info.hwndFocus,GA_ROOT)==h {info.hwndFocus}else{h};
+        use windows_sys::Win32::Graphics::Gdi::{ClientToScreen,ScreenToClient};
+        let mut rect:RECT=std::mem::zeroed();
+        if GetClientRect(h,&mut rect)==0 || x<0 || y<0 || x>=rect.right || y>=rect.bottom {return Err("Clavier : coordonnées de ciblage invalides".into());}
+        let mut point=POINT{x,y};
+        if ClientToScreen(h,&mut point)==0 {return Err("Clavier : conversion impossible".into());}
+        let mut recipient=h;
+        for _ in 0..32 {
+            let mut local=point;
+            if ScreenToClient(recipient,&mut local)==0 {return Err("Clavier : conversion enfant impossible".into());}
+            let next=ChildWindowFromPointEx(recipient,local,CWP_SKIPINVISIBLE|CWP_SKIPDISABLED|CWP_SKIPTRANSPARENT);
+            if next.is_null() || next==recipient {break;}
+            recipient=next;
+        }
+        if IsWindow(recipient)==0 || GetAncestor(recipient,GA_ROOT)!=h {return Err("Clavier : destinataire invalide".into());}
+        let mut class=[0u16;256];
+        let len=GetClassNameW(recipient,class.as_mut_ptr(),256).max(0) as usize;
+        let detail=format!("HWND={:#x}, classe={}, actif={}",recipient as usize,String::from_utf16_lossy(&class[..len]),GetForegroundWindow()==h);
         let vk=0x49usize;
         let scan=MapVirtualKeyW(vk as u32,0);
         let down=(1u32 | (scan<<16)) as LPARAM;
         let up=((down as u32)|0xc0000000) as i32 as LPARAM;
-        for (msg,lp) in [(WM_KEYDOWN,down),(WM_KEYUP,up)] {
-            if method==Method::Post {if PostMessageW(recipient,msg,vk,lp)==0{return Err(format!("Clavier I : PostMessage erreur {}",GetLastError()));}}
-            else {let mut result=0usize;if SendMessageTimeoutW(recipient,msg,vk,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0{return Err(format!("Clavier I : SendMessage erreur {}",GetLastError()));}}
+        let events=if character {vec![(WM_CHAR,0x69usize,down)]}else{vec![(WM_KEYDOWN,vk,down),(WM_KEYUP,vk,up)]};
+        for (msg,vk,lp) in events {
+            if method==Method::Post {if PostMessageW(recipient,msg,vk,lp)==0{return Err(format!("Clavier I : PostMessage événement {msg:#x}, erreur {} ; {detail}",GetLastError()));}}
+            else {let mut result=0usize;if SendMessageTimeoutW(recipient,msg,vk,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0{return Err(format!("Clavier I : SendMessage événement {msg:#x}, erreur {} ; {detail}",GetLastError()));}}
         }
-        Ok(format!("Clavier I {:?} : messages transmis au HWND {:#x}, jeu actif={} ; réaction à vérifier",method,recipient as usize,GetForegroundWindow()==h))
+        Ok(format!("Clavier I {:?}, WM_CHAR={character} : messages transmis ; {detail} ; réaction à vérifier",method))
     }
 }
 #[cfg(not(windows))]
-fn inventory_key(_:isize,_:Method)->Result<String,String>{Err("Windows requis".into())}
+fn inventory_key(_:isize,_:Method,_:bool,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
