@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+- Cartes de session avec etat lisible et indicateur vectoriel.
+- Creation explicite et confirmation avant fermeture.
+- Compilation non verifiee.
+
+
 ## 0.4.0
 - Sessions multiples avec fenetres distinctes et workers independants.
 - Personnage et diagnostics propres a chaque session.
