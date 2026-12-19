@@ -166,3 +166,6 @@ Icônes vectorielles originales rasterisées en mémoire, sans police ni ressour
 
 ## Etat v0.8.7
 Symboles élémentaires corrigés selon choix utilisateur ; OCR inchangé.
+
+## Etat v0.8.8
+Actualisation partagée entre les deux pages. OCR numérique : PSM 7 puis PSM 10 pour valeur isolée ou non reconnue ; désaccord non arbitré. Validation Windows requise.
