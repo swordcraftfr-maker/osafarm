@@ -133,3 +133,6 @@ Capture et UI visent environ 60 Hz en test actif ; 30 Hz capture et 10 Hz UI hor
 
 ## Etat v0.7.9
 Suivi avec préférence de continuité, ajustement de position par contraste local ±12 px et confirmation des sauts. Le ratio reste fixe ; la taille réelle peut encore être mal estimée. Fréquence cible inchangée.
+
+## Etat v0.7.10
+MonitorFromWindow et EnumDisplaySettingsW déterminent la fréquence nominale. Capture en test actualisée chaque seconde ; UI adaptée au moniteur. Pas de garantie de cadence réelle ni de synchronisation VBlank stricte.
