@@ -107,7 +107,7 @@ impl eframe::App for App {
             ui.separator();
             ui::navigation(ui,&mut self.page);
         });
-        for (i,s) in self.sessions.iter_mut().enumerate() {s.tick(i==self.active);}
+        for (i,s) in self.sessions.iter_mut().enumerate() {s.tick(i==self.active,&self.shortcuts);}
         let s=&mut self.sessions[self.active];
         egui::CentralPanel::default().show(ctx,|ui| {
             ui.add_space(10.0);
