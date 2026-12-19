@@ -1,4 +1,4 @@
-# OsaFarm 0.5.3
+# OsaFarm 0.5.4
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -36,3 +36,5 @@ Version 0.5.1 : avertissement overlay avant et après test, erreurs Win32 et val
 Version 0.5.2 : armer le test dans Souris et entrées, viser dans le jeu puis appuyer sur ² ou F9. Cercle de ciblage pendant trois secondes. Compilation non vérifiée.
 
 Version 0.5.3 : destinataire HWND sous le point au moment du clic, coordonnées enfant, classe et focus dans le journal. SendInput hors VM avec tentative de restauration du curseur. Compilation non vérifiée.
+
+Version 0.5.4 : modes premier plan, arrière-plan strict (messages vers descendants HWND même masqués), activation temporaire (SendInput avec consentement et tentative de restauration du focus). Fenêtre minimisée refusée. Compilation et réaction du jeu non vérifiées.
