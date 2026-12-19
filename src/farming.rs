@@ -23,13 +23,14 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  let mut groups=Vec::new();
  for (x,y,width) in candidates {
   let line=(width as f64*0.20).round() as usize;
+  let xp_height=(width as f64*0.185).round() as usize;
   if y+2*line>=h{continue;}
   let crop=|left:usize,top:usize,cw:usize,ch:usize| {
    let mut pixels=Vec::with_capacity(cw*ch);
    for yy in top..top+ch {pixels.extend_from_slice(&image.pixels[yy*w+left..yy*w+left+cw]);}
    egui::ColorImage{size:[cw,ch],pixels}
   };
-  let original=crop(x,y,width,line*2);
+  let original=crop(x,y,width,line+xp_height);
   let normalize=|src:&egui::ColorImage,threshold:u8| {
    let [sw,sh]=src.size;
    let mut minx=sw;let mut miny=sh;let mut maxx=0;let mut maxy=0;
@@ -47,19 +48,30 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
    data.extend(mask.pixels.iter().map(|c|c.r()));
    crate::character_ocr::read(&data,digits,psm)
   };
-  let title_mask=normalize(&crop(x,y,width,line),145);
-  let title=read(&title_mask,false,"7")?;
-  if !title.to_lowercase().contains("niveau"){continue;}
-  let lx=width*65/100;let level_src=crop(x+lx,y,width-lx,line);
-  let xp_src=crop(x+width/12,y+line,width*72/100,line);
+  let inset=(width/20).max(2);
+  let level_src=crop(x+inset,y,width-2*inset,line);
+  let xp_src=crop(x+inset,y+line,width-2*inset,xp_height);
   let level_mask=normalize(&level_src,145);
   let xp_mask=normalize(&xp_src,105);
-  let number=|v:&str|v.chars().filter(|c|!c.is_whitespace()).collect::<String>().parse::<u32>().ok().filter(|v|*v>0);
-  let a=read(&level_mask,true,"7")?;let b=read(&normalize(&level_src,120),true,"8")?;
-  let c=read(&xp_mask,true,"7")?;let d=read(&normalize(&xp_src,130),true,"8")?;
-  let agree=|a:&str,b:&str|match (number(a),number(b)){(Some(a),Some(b)) if a==b=>a,_=>0};
-  let level=agree(&a,&b);let xp=agree(&c,&d);
-  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line*2) as i32,raw_level:format!("{title} / {a} / {b}"),raw_xp:format!("{c} / {d}"),original,level_mask,xp_mask});
+  let title=read(&level_mask,false,"7")?;
+  let title2=read(&normalize(&level_src,120),false,"7")?;
+  let raw=read(&xp_mask,false,"7")?;
+  let raw2=read(&normalize(&xp_src,130),false,"7")?;
+  let level_of=|s:&str| {
+   let lower=s.to_lowercase();
+   let (_,tail)=lower.split_once("niveau")?;
+   tail.trim().parse::<u32>().ok().filter(|v|*v>0)
+  };
+  let xp_of=|s:&str| {
+   let upper=s.to_uppercase();
+   let tail=upper.trim().strip_suffix("XP").or_else(||upper.trim().strip_suffix("X P"))?;
+   tail.chars().filter(|c|!c.is_whitespace()).collect::<String>().parse::<u32>().ok().filter(|v|*v>0)
+  };
+  let agree=|a:Option<u32>,b:Option<u32>|match(a,b){(Some(a),Some(b)) if a==b=>a,_=>0};
+  let level=agree(level_of(&title),level_of(&title2));
+  let xp=agree(xp_of(&raw),xp_of(&raw2));
+  if !title.to_lowercase().contains("niveau")&&!title2.to_lowercase().contains("niveau"){continue;}
+  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line+xp_height) as i32,raw_level:format!("{title} / {title2}"),raw_xp:format!("{raw} / {raw2}"),original,level_mask,xp_mask});
  }
  groups.sort_by_key(|g|(std::cmp::Reverse(g.level>0&&g.xp>0),std::cmp::Reverse(g.xp),g.level));
  Ok(groups)
