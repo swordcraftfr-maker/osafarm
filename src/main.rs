@@ -130,7 +130,7 @@ impl eframe::App for App {
             ui.label(&self.status);
             if let Some(t)=self.changed { ui.label(format!("Dernier changement échantillonné : {:.1} s",t.elapsed().as_secs_f64())); }
             ui.separator();
-            ui.label("Encadrement rouge de la fenêtre cible, même inactive.");
+            ui.label("Encadrement turquoise de la fenêtre cible, même inactive. Logo masqué au survol.");
             ui.label("Capture interne sans aperçu. OCR non implémenté.");
         });
         if self.target.is_some() { ctx.request_repaint_after(Duration::from_millis(100)); }
