@@ -772,6 +772,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn preview_centers_from_one_image_require_a_filled_diamond_and_grid() {
+        let mut image = ColorImage::new([1280, 720], STONE);
+        for p in [(640,360),(609,344),(671,344),(400,200),(640,329)] {
+            diamond(&mut image,p,27,13,BLUE);
+        }
+        paint(&mut image,(635,325,645,334),STONE);
+        let candidates = super::summon_preview_centers(&image);
+        assert_eq!(candidates.len(),3);
+        for p in [(640,360),(609,344),(671,344)] { assert!(candidates.contains(&p)); }
+        assert!(super::summon_preview_centers(&ColorImage::default()).is_empty());
+    }
+
+    #[test]
     fn recognizes_grid_pattern_without_matching_the_initial_color() {
         let blue = Color32::from_rgb(89, 100, 128);
         let mut before = ColorImage::new([1280,720], Color32::BLACK);
@@ -903,6 +916,37 @@ pub(crate) mod tests {
             None
         );
     }
+}
+
+/// Read-only preview: match the interior of a diamond and its grid neighbors.
+/// This deliberately does not assert that the spell was selected or can be cast.
+pub fn summon_preview_centers(image: &ColorImage) -> Vec<(i32, i32)> {
+    if !valid(image) { return Vec::new(); }
+    let [w, h] = image.size;
+    let tiles: Vec<_> = components(image, resembles_summon_blue).filter(|&tile| {
+        if tile_rejection(image.size, tile).is_some() || tile.left == 0 || tile.top == 0
+            || tile.right + 1 == w || tile.bottom + 1 == h {
+            return false;
+        }
+        let (cx, cy) = tile.center();
+        let (rx, ry) = ((tile.width() - 1) as f32 / 2.0, (tile.height() - 1) as f32 / 2.0);
+        let (mut covered, mut total) = (0, 0);
+        for y in tile.top..=tile.bottom {
+            for x in tile.left..=tile.right {
+                let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
+                if radius <= 0.85 {
+                    total += 1;
+                    covered += usize::from(resembles_summon_blue(image.pixels[y*w+x]));
+                }
+            }
+        }
+        total > 0 && covered * 100 >= total * 96
+            && resembles_summon_blue(center_color(image, tile))
+    }).collect();
+    tiles.iter().copied()
+        .filter(|&tile| tiles.iter().copied().any(|other| grid_neighbors(image.size, tile, other)))
+        .map(|tile| { let (x,y) = tile.center(); (x.round() as i32, y.round() as i32) })
+        .collect()
 }
 
 /// Return the center of a newly painted, unobstructed diamond with grid evidence.

@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Diagnostic d’invocation : capture figée avec centres des losanges candidats, sans clic ni sélection automatique de sort. L’automatisation reste en pause.
 - Invocation : sur un sol hors palette, le motif peut être confirmé par deux voisins sur des axes différents et par un changement de couleur cohérent dans le losange. Aucun changement à l’envoi du clic.
 - Invocation : sur le dégradé vert, compare directement l’évolution des couleurs de la case entre les captures, même si la teinte initiale ne correspond pas à une palette. Cœur cohérent et deux voisins de grille exigés.
 - Invocation : le vert de déplacement observé sur le sol olive est accepté avant le ciblage. Un aperçu déjà bleu reste exclu ; l’envoi du clic ne change pas.

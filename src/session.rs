@@ -14,6 +14,11 @@ struct SpellSnapshot {
     selection:Option<((i32,i32),(i32,i32))>,
 }
 
+struct SummonPreview {
+    texture: eframe::egui::TextureHandle,
+    centers: Vec<(i32, i32)>,
+}
+
 fn snapshot_point(size:[usize;2],preview:eframe::egui::Rect,p:eframe::egui::Pos2)->(i32,i32) {
     let x=((p.x-preview.left())/preview.width()).clamp(0.0,1.0);
     let y=((p.y-preview.top())/preview.height()).clamp(0.0,1.0);
@@ -297,6 +302,7 @@ pub struct Session {
     invocation_no_target:Option<usize>,
     spell_calibrating:bool,
     spell_snapshot:Option<SpellSnapshot>,
+    summon_preview: Option<SummonPreview>,
     spell_first:Option<(i32,i32)>,
     spell_key_down:bool,
     spell_icons:Vec<String>,
@@ -346,7 +352,7 @@ impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, inactive_turn_frames:0, invocation_no_target:None,
         spell_calibration_size:None,grey_spell_slots:0,end_turn_sent_at:None,end_turn_retried:false,
-        invocation_order:std::array::from_fn(|slot|slot),spell_snapshot:None,
+        invocation_order:std::array::from_fn(|slot|slot),spell_snapshot:None,summon_preview:None,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
@@ -372,6 +378,7 @@ impl Session {
             self.panel_message.clear();
             self.spell_rect=None;
             self.spell_snapshot=None;
+            self.summon_preview=None;
             self.spell_calibration_size=None;
             self.grey_spell_slots=0;
             self.spell_icons.clear();
@@ -419,6 +426,28 @@ impl Session {
             }
             if self.farm_notice.starts_with("Calibration : "){ui.label(&self.farm_notice);}
         });
+        ui.group(|ui| {
+            ui.strong("Diagnostic des cases d’invocation");
+            ui.label("Mets l’automatisation en pause, sélectionne le sort à la main pour afficher les cases bleues, puis capture sans lancer le sort.");
+            if ui.add_enabled(self.target.is_some() && !self.manual_paused, egui::Button::new("Mettre en pause pour le diagnostic")).clicked() {
+                self.pause();
+            }
+            if ui.add_enabled(self.target.is_some(), egui::Button::new("Voir les cases détectées")).clicked() {
+                self.pause();
+                self.spell_snapshot = None;
+                self.summon_preview = None;
+                match vision::capture(self.target) {
+                    Ok(image) => {
+                        let centers = crate::combat_vision::summon_preview_centers(&image);
+                        self.log_event(&format!("INVOCATION PREVIEW frame={}x{} count={} centers={centers:?}", image.size[0], image.size[1], centers.len()));
+                        let texture = ui.ctx().load_texture("Capture d’invocation", image, egui::TextureOptions::LINEAR);
+                        self.summon_preview = Some(SummonPreview { texture, centers });
+                    }
+                    Err(error) => self.farm_notice = format!("Diagnostic : {error}"),
+                }
+            }
+            if self.farm_notice.starts_with("Diagnostic : ") { ui.label(&self.farm_notice); }
+        });
         ui.heading("Ordre des invocations");
         ui.label("Coche les sorts à utiliser. Le rang 1 est essayé en premier.");
         let active:Vec<_>=self.invocation_order.iter().copied().enumerate().filter(|&(_,slot)|self.invocation_mask & (1<<slot)!=0).collect();
@@ -459,6 +488,28 @@ impl Session {
 
     pub fn snapshot_ui(&mut self,ctx:&eframe::egui::Context) {
         use eframe::egui;
+        if let Some(preview) = &self.summon_preview {
+            let mut open = true;
+            let screen = ctx.screen_rect().size();
+            egui::Window::new("Cases d’invocation détectées").open(&mut open).resizable(false)
+                .default_width(screen.x * 0.82).show(ctx, |ui| {
+                    ui.label(format!("{} candidat(s) · Aucun clic de ciblage envoyé", preview.centers.len()));
+                    let native = preview.texture.size_vec2();
+                    let scale = (ui.available_width()/native.x).min(screen.y*0.72/native.y).min(1.0);
+                    let (rect, _) = ui.allocate_exact_size(native*scale, egui::Sense::hover());
+                    let painter = ui.painter();
+                    painter.image(preview.texture.id(), rect, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0,1.0)), egui::Color32::WHITE);
+                    for &(x,y) in &preview.centers {
+                        let p = egui::pos2(rect.left()+(x as f32+0.5)*scale, rect.top()+(y as f32+0.5)*scale);
+                        let stroke = egui::Stroke::new(2.0_f32, egui::Color32::WHITE);
+                        painter.circle_stroke(p, 7.0, stroke);
+                        painter.line_segment([p-egui::vec2(5.0,0.0),p+egui::vec2(5.0,0.0)],stroke);
+                        painter.line_segment([p-egui::vec2(0.0,5.0),p+egui::vec2(0.0,5.0)],stroke);
+                    }
+                    ui.small("Capture figée. Fermer n’active pas l’automatisation.");
+                });
+            if !open { self.summon_preview = None; }
+        }
         let Some(snap)=&mut self.spell_snapshot else {return;};
         let mut open=true;
         let mut confirm=false;
@@ -580,7 +631,7 @@ impl Session {
             }}
         }
         let foreground=self.target.is_some_and(crate::input::game_active);
-        if !selected {self.monster_click=false;self.spell_first=None;self.spell_snapshot=None;}
+        if !selected {self.monster_click=false;self.spell_first=None;self.spell_snapshot=None;self.summon_preview=None;}
         if !selected { self.victory_ocr=None;self.missing_combat_frames=0; }
         if !selected && self.running() {
             if let Some(start)=self.started.take(){self.elapsed+=start.elapsed();}
@@ -595,7 +646,7 @@ impl Session {
             self.start();
         }
         let emergency=self.input.emergency_pressed();
-        if emergency{self.cancel_farm();self.cancel_panel();self.send_error=None;self.spell_calibrating=false;self.spell_first=None;self.spell_snapshot=None;}
+        if emergency{self.cancel_farm();self.cancel_panel();self.send_error=None;self.spell_calibrating=false;self.spell_first=None;self.spell_snapshot=None;self.summon_preview=None;}
         if selected && !self.manual_paused && (self.panel_test||self.ocr_requested) {
             if let Some(h)=self.target {
                 if self.panel_open_pending {

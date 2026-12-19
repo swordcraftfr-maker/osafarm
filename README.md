@@ -50,6 +50,8 @@ Sur le dégradé vert, le ciblage reconnaît aussi la transition vers le bleu en
 
 Sur un sol hors palette, le ciblage peut aussi s’appuyer sur deux voisins de grille sur des axes différents et sur un changement cohérent avec le centre du losange. Le journal indique alors les contrôles `grid_axes` et `coherent` en cas de rejet.
 
+Pour isoler la détection du clic, ouvre **Raccourcis → Diagnostic des cases d’invocation** : mets en pause, sélectionne un sort dans Dofus sans le lancer, puis clique sur **Voir les cases détectées**. Les croix indiquent les candidats vus sur la capture seule, pas une validation de la cible en jeu. Fermer la capture ne réarme pas l’automatisation.
+
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
 
 ## Sessions
