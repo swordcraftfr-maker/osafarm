@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Invocation : reconnaissance du bleu atténué et du sol olive mesurés dans une autre zone. Les contrôles de grille, de cœur libre et d’aperçu préexistant restent exigés ; la palette du placement ne change pas.
 - Calibration : capture figée dans OsaFarm avec sélection de la barre par glisser et aperçu de la grille avant validation. Aucun clic ni touche envoyé au jeu pour cette méthode.
 - Calibration : bouton dans Raccourcis, étapes numérotées et repère en jeu sur le premier coin posé.
 - Invocations : liste modifiable dans Raccourcis, avec rang, emplacement et touche ; les flèches changent l’ordre sans modifier les raccourcis.

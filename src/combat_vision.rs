@@ -313,6 +313,13 @@ fn blue(c: Color32) -> bool {
         && b - g > ZONE_BLUE_GREEN_GAP
 }
 
+// The olive map tints the spell overlay; placement keeps its original palette.
+fn summon_blue(c: Color32) -> bool {
+    let (r,g,b)=(i16::from(c.r()),i16::from(c.g()),i16::from(c.b()));
+    blue(c) || ((40..=105).contains(&r) && (115..=155).contains(&b)
+        && (7..=19).contains(&(g-r)) && b-g>=17)
+}
+
 fn floor(c: Color32) -> bool {
     (matches_rgb(c, FLOOR_RGB)
         && between(c.g().saturating_sub(c.r()), FLOOR_GREEN_RED_GAP)
@@ -320,6 +327,9 @@ fn floor(c: Color32) -> bool {
         || (matches_rgb(c, TACTICAL_FLOOR_RGB)
             && between(c.g().saturating_sub(c.r()), TACTICAL_FLOOR_GREEN_RED_GAP)
             && between(c.r().saturating_sub(c.b()), TACTICAL_FLOOR_RED_BLUE_GAP))
+        || ((180..=204).contains(&c.r()) && (87..=108).contains(&c.b())
+            && (1..=4).contains(&c.r().saturating_sub(c.g()))
+            && (93..=101).contains(&c.r().saturating_sub(c.b())))
 }
 
 fn grid_scales([w, h]: [usize; 2], tile: Bounds) -> impl Iterator<Item = f32> {
@@ -381,9 +391,9 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result
                 let is_floor=floor(before.pixels[p]);
                 floor_pixels+=usize::from(is_floor);
                 core_misses+=usize::from(radius<=FLOOR_CORE && !is_floor);
-                prior_blue+=usize::from(blue(before.pixels[p]));
+                prior_blue+=usize::from(summon_blue(before.pixels[p]));
             }
-            if radius <= TILE_INTERIOR && !blue(after.pixels[p]) {
+            if radius <= TILE_INTERIOR && !summon_blue(after.pixels[p]) {
                 preview_misses+=1;
             }
         }
@@ -655,6 +665,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn accepts_measured_olive_floor_and_muted_blue_but_not_stale_or_obstructed_tiles() {
+        let (mut before,mut after,free)=blue_only_frames();
+        for p in &mut before.pixels {if *p==FLOOR {*p=Color32::from_rgb(186,184,89);}}
+        for (i,p) in after.pixels.iter_mut().enumerate(){
+            if *p==BLUE {*p=if i%2==0{Color32::from_rgb(54,67,140)}else{Color32::from_rgb(89,100,128)};}
+        }
+        let mut report=String::new();
+        let target=super::summon_target(&before,&after,|s|report=s.to_owned()).unwrap();
+        assert!(free.contains(&target));
+        assert_eq!(report.matches(" eligible]").count(),11);
+        assert_eq!(summon_target(&after,&after),None);
+    }
+
+    #[test]
     fn selects_measured_green_floor_but_rejects_other_green_and_stale_blue() {
         let (before, after, free)=blue_only_frames();
         for shade in [Color32::from_rgb(97,189,80),Color32::from_rgb(101,193,84)] {
@@ -719,7 +743,7 @@ pub fn summon_target(
         return None;
     }
     let [w, h] = after.size;
-    let components: Vec<_> = components(after, blue)
+    let components: Vec<_> = components(after, summon_blue)
         .map(|tile| (tile, tile_rejection(after.size, tile)))
         .collect();
     // A painted but occupied tile is still grid evidence. Check occupancy
