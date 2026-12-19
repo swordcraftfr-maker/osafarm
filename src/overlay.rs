@@ -63,7 +63,7 @@ mod platform {
         }
         if i==42 {
             pixels.fill(0xff253244);SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
-            let text:Vec<u16>="Calibrer les sorts".encode_utf16().collect();
+            let text:Vec<u16>=if stats.is_some_and(|s|s.split('|').nth(33)==Some("1")){"Annuler calibration"}else{"Calibrer les sorts"}.encode_utf16().collect();
             TextOutW(dc,12,4,text.as_ptr(),text.len() as i32);GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
         }
         if i==15 {
@@ -214,7 +214,9 @@ mod platform {
                 else if cursor_ok {
                     self.hover_hidden=cursor.x>=r.left+8 && cursor.x<r.left+322 && cursor.y>=r.top+32 && cursor.y<r.top+88;
                 }
-                let hud_hidden=!ctrl_down&&cursor_ok&&cursor.x>=r.left+12&&cursor.x<r.left+324&&cursor.y>=r.top+94&&cursor.y<r.top+182;
+                let hud_hidden=!ctrl_down&&cursor_ok&&cursor.x>=r.left+12&&cursor.x<r.left+324&&cursor.y>=r.top+94&&cursor.y<r.top+338;
+                let modal_hidden=!ctrl_down&&cursor_ok&&cursor.x>=cx&&cursor.x<cx+440&&cursor.y>=cy&&cursor.y<cy+ph;
+                let calibrating=stats.is_some_and(|s|s.split('|').nth(33)==Some("1"));
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
@@ -227,7 +229,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if ((18..=41).contains(&i)&&stats.is_some_and(|s|s.split('|').nth(33)==Some("1"))) || (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (calibrating && (i==6 || (8..=14).contains(&i) || (16..=41).contains(&i))) || (!ctrl_down&&cursor_ok&&i>=4&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t) || (hud_hidden&&i>=15) || (modal_hidden&&(8..=10).contains(&i)) || ((18..=41).contains(&i)&&calibrating) || (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
