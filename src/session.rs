@@ -212,7 +212,7 @@ impl Session {
             if selected && self.target.is_some() { match command {
                 overlay::Command::CalibrateSpells=>{self.spell_in_combat=self.spell_in_combat||self.turn_visual_active||self.placement_frames>=2;self.cancel_farm();self.input.cancel();self.spell_key_down=true;self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : Ctrl + clic"}else{"Calibration annulée"}.into();},
                 overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
-                overlay::Command::CombatAuto=>{let arm=!self.engage_armed;self.cancel_farm();self.panel_test=false;self.engage_armed=arm;if arm&&!self.running()&&!self.focus_paused{self.start();}self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
+                overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.engage_at=None;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.spell_in_combat=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
@@ -399,8 +399,8 @@ impl Session {
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}",self.invocation_mask);
         let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
-        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|(if self.spell_in_combat{&self.combat_spell_icons}else{&self.spell_icons}).get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
-        let stats=format!("{stats}|{}",(if self.spell_in_combat{self.combat_spell_rect}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
+        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|(if self.spell_in_combat&&!self.combat_spell_icons.is_empty(){&self.combat_spell_icons}else{&self.spell_icons}).get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
+        let stats=format!("{stats}|{}",(if self.spell_in_combat{self.combat_spell_rect.or(self.spell_rect)}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
