@@ -214,3 +214,6 @@ Diagnostic conservé après expiration des rectangles. Découpes proportionnelle
 
 ## Etat v0.10.1
 OCR des deux lignes complètes, extraction par libellés et accord de deux lectures. Ratios estimés sur capture utilisateur, non validés en exécution.
+
+## Etat v0.10.2
+Diagnostic géométrique manuel, capture toutes les 200 ms pendant Z actif. Validation Windows requise.
