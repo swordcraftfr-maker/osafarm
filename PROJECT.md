@@ -130,3 +130,6 @@ Ratio de référence 0,584 ; pénalité progressive autour de 5 %, sans nouveau 
 
 ## Etat v0.7.8
 Capture et UI visent environ 60 Hz en test actif ; 30 Hz capture et 10 Hz UI hors test. DwmFlush et temps de calcul peuvent limiter la fréquence réelle.
+
+## Etat v0.7.9
+Suivi avec préférence de continuité, ajustement de position par contraste local ±12 px et confirmation des sauts. Le ratio reste fixe ; la taille réelle peut encore être mal estimée. Fréquence cible inchangée.
