@@ -10,28 +10,29 @@ fn crop(image:&egui::ColorImage,p:PanelRect,x:f64,y:f64,w:f64,h:f64)->Option<Vec
  let (px,py,pw,ph)=p;
  let (x,y,w,h)=(px+(x*pw as f64).round() as i32,py+(y*ph as f64).round() as i32,(w*pw as f64).round() as i32,(h*ph as f64).round() as i32);
  if x<0||y<0||w<2||h<2||x+w>image.size[0] as i32||y+h>image.size[1] as i32{return None;}
- let scale=3;let mut data=format!("P5\n{} {}\n255\n",w*scale+16,h*scale+16).into_bytes();
- for yy in -8..h*scale+8 {for xx in -8..w*scale+8 {
- let v=if xx<0||yy<0||xx>=w*scale||yy>=h*scale{255}else{let c=image.pixels[(y+yy/scale) as usize*image.size[0]+(x+xx/scale) as usize];if c.r().min(c.g()).min(c.b())>145 && c.r().abs_diff(c.g())<40{0}else{255}};
+ // Tighten to the actual bright glyphs before scaling, not to the icon.
+ let mut bounds=(w,h,-1,-1);
+ let ink=|xx:i32,yy:i32|{let c=image.pixels[(y+yy) as usize*image.size[0]+(x+xx) as usize];c.r().min(c.g()).min(c.b())>135 && c.r().abs_diff(c.g())<40 && c.g().abs_diff(c.b())<45};
+ for yy in 0..h {for xx in 0..w {if ink(xx,yy){bounds.0=bounds.0.min(xx);bounds.1=bounds.1.min(yy);bounds.2=bounds.2.max(xx);bounds.3=bounds.3.max(yy);}}}
+ if bounds.2<bounds.0{return None;}
+ let (left,top,right,bottom)=bounds;
+ let (gw,gh)=(right-left+1,bottom-top+1);
+ let scale=(48/gh.max(1)).clamp(2,8);
+ let mut data=format!("P5\n{} {}\n255\n",gw*scale+24,gh*scale+24).into_bytes();
+ for yy in -12..gh*scale+12 {for xx in -12..gw*scale+12 {
+ let v=if xx<0||yy<0||xx>=gw*scale||yy>=gh*scale{255}else if ink(left+xx/scale,top+yy/scale){0}else{255};
  data.push(v);
  }}
+
  Some(data)
 }
 pub fn prepare(image:&egui::ColorImage,p:PanelRect)->Job{
+ // Reference panel: 462 x 792. Values centered at x=43, y=203+113*i.
+ // Wide crops tolerate small errors in the detected panel boundaries.
  let mut regions=vec![crop(image,p,0.235,0.052,0.68,0.033)];
- let (x,y,w,h)=p;
  for i in 0..6 {
-  let cy=0.225+i as f64*0.143;
-  let mut hits=0;
-  for yy in (y+((cy-0.055)*h as f64) as i32)..(y+((cy+0.018)*h as f64) as i32){
-   for xx in (x+(0.025*w as f64) as i32)..(x+(0.17*w as f64) as i32){
-    if xx<0||yy<0||xx>=image.size[0] as i32||yy>=image.size[1] as i32{continue;}
-    let c=image.pixels[yy as usize*image.size[0]+xx as usize];let (r,g,b)=(c.r() as i32,c.g() as i32,c.b() as i32);
-    let ok=match i{0=>r>120&&r>g+40&&r>b+25,1=>r>90&&g>65&&r>b+25&&g>b+15,2=>r>150&&g>60&&r>g+25&&g>b+20,3=>b>110&&g>90&&b>r+30,4=>g>100&&g>r+10&&g>b+20,_=>b>100&&b>g+20&&r>g+5};
-    if ok{hits+=1;}
-   }
-  }
-  regions.push(if hits>=4{crop(image,p,0.025,cy+0.012,0.15,0.043)}else{None});
+     let cy=(203.0+113.0*i as f64)/792.0;
+     regions.push(crop(image,p,0.015,cy-0.020,0.165,0.040));
  }
  Job{regions}
 }
