@@ -468,3 +468,8 @@ fn character_key(_:isize,_:isize,_:usize)->Result<(),String>{Err("Windows requis
 
 
 pub fn click_monster(h:isize,x:i32,y:i32)->Result<String,String>{if !game_active(h)||emergency(){return Err("Jeu inactif ou F8".into());}execute(h,Method::Send,Action::Left,x,y,false)}
+
+#[cfg(windows)]
+pub fn calibration_click()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState; GetAsyncKeyState(0x11)<0 && GetAsyncKeyState(0x01)<0}}
+#[cfg(not(windows))]
+pub fn calibration_click()->bool {false}
