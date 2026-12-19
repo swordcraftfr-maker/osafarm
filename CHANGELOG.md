@@ -120,3 +120,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.6.6
 - Affichage persistant de l'attente de confirmation clavier sur l'overlay.
+
+## 0.6.7
+- Panneau central de validation clavier avec état actif/inactif et boutons de test, confirmation et poursuite.
