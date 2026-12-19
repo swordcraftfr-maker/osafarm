@@ -70,3 +70,6 @@ Arrière-plan strict uniquement, SendMessage par défaut. Clavier non fonctionne
 Refonte ergonomique du diagnostic souris, arrière-plan strict conservé. Validation Windows en attente.
 
 Compilation Windows v0.5.8 confirmée par utilisateur avec avertissement float_literal_f32_fallback ; correctif explicite f32 publié, recompilation à confirmer.
+
+## Etat v0.5.9
+Tests clavier historiques restaurés, exploration UIA limitée à 200 éléments et invocation par nom unique. Worker PowerShell sans dépendance Cargo supplémentaire. Validation Windows en attente.
