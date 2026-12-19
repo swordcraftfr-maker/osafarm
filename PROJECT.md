@@ -18,3 +18,5 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 
 ## Regles
 Ne pas modifier le client, injecter de DLL, lire sa memoire ni intercepter le reseau. Ne pas promettre de clic arriere-plan universel. Ne jamais inventer un test reussi. Conserver Lancer.cmd, documenter les changements, ignorer donnees locales et secrets. Travailler uniquement sur swordcraftfr-maker/osafarm.
+
+Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
