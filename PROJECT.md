@@ -103,3 +103,6 @@ Surveillance du focus à chaque tick de session sélectionnée. Pause automatiqu
 
 ## Etat v0.6.9
 Refonte visuelle des panneaux natifs sans changement de la logique de focus. Rendu BGRA conservé.
+
+## Etat v0.7.0
+Détecteur visuel expérimental sans OCR, rectangle suivi par overlay transparent. Ouverture manuelle C ; ouverture automatique et reconnaissance du titre à venir. Faux positifs possibles.
