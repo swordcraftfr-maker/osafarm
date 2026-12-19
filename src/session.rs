@@ -97,7 +97,6 @@ impl Session {
             if selected && self.target.is_some() { match command {
                 overlay::Command::Start=>self.start(),
                 overlay::Command::Pause=>if self.running() {self.pause();},
-                overlay::Command::Stop=>self.stop(),
             }}
         }
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
