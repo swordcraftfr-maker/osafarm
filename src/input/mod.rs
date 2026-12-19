@@ -9,12 +9,17 @@ pub struct Diagnostic {
     method: Method, action: Action, x:i32, y:i32, vm:bool,
     pending:Option<(Instant,isize,Method,Action,i32,i32)>,
     log:Vec<String>,
+    notice:Option<(Instant,String)>,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new()} }
+    fn default()->Self { Self {method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None} }
 }
 impl Diagnostic {
-    pub fn cancel(&mut self) { if self.pending.take().is_some() {self.log.push("Test annulé".into());} }
+    pub fn cancel(&mut self) { if self.pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn notice(&self)->Option<String> {
+        if let Some((at,_,m,_,x,y))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
+        self.notice.as_ref().filter(|(at,_)|*at>Instant::now()).map(|(_,s)|s.clone())
+    }
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
         if !selected || emergency() {self.cancel();return;}
         if let Some((at,h,m,a,x,y))=self.pending {
@@ -23,6 +28,7 @@ impl Diagnostic {
                 self.pending=None;
                 let start=Instant::now();
                 let result=execute(h,m,a,x,y);
+                self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok() {"TEST EMIS - reaction a verifier".into()} else {"TEST REFUSE - voir journal".into()}));
                 self.log.push(format!("{:?} {:?} ({x},{y}) : {} ({:.1} ms)",m,a,result.unwrap_or_else(|e|e),start.elapsed().as_secs_f64()*1000.0));
                 if self.log.len()>100 {self.log.remove(0);}
             }
@@ -66,15 +72,16 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,
         if ClientToScreen(h,&mut p)==0 {return Err("Conversion écran impossible".into());}
         if emergency(){return Err("Annulé par F8".into());}
         if method==Method::Physical {
-            if GetForegroundWindow()!=h || WindowFromPoint(p)!=h {return Err("Fenêtre cible non active ou point masqué".into());}
+            if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h {return Err("Fenêtre cible non active ou point masqué".into());}
             if SetCursorPos(p.x,p.y)==0 {return Err("Déplacement refusé".into());}
-            if GetForegroundWindow()!=h || WindowFromPoint(p)!=h || emergency(){return Err("Cible modifiée".into());}
+            if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || emergency(){return Err("Cible modifiée".into());}
             let (down,up)=if action==Action::Right {(MOUSEEVENTF_RIGHTDOWN,MOUSEEVENTF_RIGHTUP)}else{(MOUSEEVENTF_LEFTDOWN,MOUSEEVENTF_LEFTUP)};
             let mut events:Vec<INPUT>=Vec::new();
             for _ in 0..if action==Action::Double {2}else{1} {
                 for flags in [down,up] {let mut event:INPUT=std::mem::zeroed();event.r#type=INPUT_MOUSE;event.Anonymous.mi.dwFlags=flags;events.push(event);}
             }
             let n=SendInput(events.len() as u32,events.as_ptr(),std::mem::size_of::<INPUT>() as i32);
+            if n!=events.len() as u32 {return Err(format!("SendInput : {n}/{} événements acceptés",events.len()));}
             return Ok(format!("SendInput : {n}/{} événements acceptés",events.len()));
         }
         let lp=((y as u32)<<16 | x as u32) as LPARAM;
@@ -83,10 +90,10 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,
         if action==Action::Double {messages.extend([(WM_LBUTTONDBLCLK,1),(up,0)]);}
         for (msg,key) in messages {
             if method==Method::Post {
-                if PostMessageW(h,msg,key,lp)==0 {return Err("PostMessage refusé".into());}
+                if PostMessageW(h,msg,key,lp)==0 {return Err(format!("PostMessage refusé : Win32 {}",GetLastError()));}
             } else {
                 let mut result=0usize;
-                if SendMessageTimeoutW(h,msg,key,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0 {return Err("SendMessageTimeout : échec ou délai dépassé".into());}
+                if SendMessageTimeoutW(h,msg,key,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0 {return Err(format!("SendMessageTimeout : Win32 {}",GetLastError()));}
             }
         }
         Ok("Messages transmis ; réception effective non confirmée".into())
