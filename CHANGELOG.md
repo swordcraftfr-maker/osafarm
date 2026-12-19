@@ -117,3 +117,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.6.5
 - Confirmation du test inventaire et fermeture par PostMessage sur le même destinataire.
+
+## 0.6.6
+- Affichage persistant de l'attente de confirmation clavier sur l'overlay.
