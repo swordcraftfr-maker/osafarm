@@ -2,6 +2,8 @@
 
 ## Non publié (sur 0.12.4)
 
+- Engagement : l'armer pendant un combat est accepté (il vaut pour le prochain) au lieu d'être refusé, ce qui bloquait PRÊT et invocation pour tout le combat ; les tentatives F1 repartent à chaque phase de placement.
+- Validation clavier : le panneau s'efface dès que la souris le survole, sauf la question de confirmation qui a besoin d'un clic.
 - Validation clavier : le panneau de test d'inventaire revient — à la sélection d'une fenêtre et quand une analyse attend un clavier validé — et reste ouvert jusqu'à la réponse.
 - Validation clavier : elle ne dépend plus du handle enfant qui a reçu le test (le jeu le recrée, la validation expirait aussitôt) ; elle suit la fenêtre cible, et chaque envoi re-vérifie le destinataire.
 - Détection : le rapport hauteur/largeur des groupes et des monstres ne dépend plus de la taille de la capture ; le mélanger aux deux axes sur un client non 16:9 (1500 × 1400) rejetait toutes les composantes et les monstres disparaissaient.

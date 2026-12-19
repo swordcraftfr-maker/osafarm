@@ -604,6 +604,7 @@ impl Session {
     fn combat_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile,
                     label:Option<ActionLabel>, placement_zone:bool, act:bool) {
         let placement=label==Some(ActionLabel::Ready) || placement_zone;
+        if !placement {self.ready_attempts=0;self.ready_retry_at=None;}
         let stable_placement=self.observe_placement(placement);
         let stable_turn=self.observe_action_button(label.is_some());
         if label.is_none() && !placement_zone {self.end_turn_sent=false;}
@@ -666,14 +667,12 @@ impl Session {
     fn toggle_engagement(&mut self) {
         let arm=!self.engage_armed;
         if self.in_combat {
-            if arm {
-                self.engage_refused_at=Some(Instant::now());
-                self.farm_notice="Combat en cours : armement de l’engagement ignoré".into();
-            } else {
-                self.engage_armed=false;
-                self.invocation_pending=None;
-                self.farm_notice="Engagement désactivé".into();
-            }
+            // Arming inside a fight is allowed: it applies to the next combat.
+            // The combat state is untouched and no monster click is sent, so the
+            // switch can no longer lock the automation out for the whole fight.
+            self.engage_armed=arm;
+            if !arm {self.invocation_pending=None;}
+            self.farm_notice=if arm {"Engagement armé pour le prochain combat"}else{"Engagement désactivé"}.into();
             return;
         }
         self.engage_refused_at=None;
@@ -717,14 +716,14 @@ mod tests {
         assert!(s.monster_count.is_none());
     }
     #[test]
-    fn engagement_switch_rejects_arming_without_unlocking_combat() {
+    fn engagement_switch_in_combat_arms_without_unlocking_it() {
         let mut s=Session::new(1);
         s.engage_armed=true;s.in_combat=true;s.ready_sent=true;
         s.toggle_engagement();
         assert!(!s.engage_armed && s.in_combat && s.ready_sent);
         s.toggle_engagement();
-        assert!(!s.engage_armed && s.in_combat && s.ready_sent);
-        assert!(s.farm_status().contains("armement de l’engagement ignoré"));
+        assert!(s.engage_armed && s.in_combat && s.ready_sent);
+        assert!(s.farm_status().contains("prochain combat"));
         assert!(!s.running());
     }
     #[test]
@@ -770,8 +769,8 @@ mod tests {
         assert!(!s.monster_click);
         assert!(s.monster_count.is_none());
         s.toggle_engagement();
-        assert!(!s.engage_armed);
-        assert!(s.engage_refused_at.is_some());
+        assert!(s.engage_armed);
+        assert!(s.farm_status().contains("prochain combat"));
     }
     #[test]
     fn green_button_allows_invocation_and_only_placement_allows_f1() {
