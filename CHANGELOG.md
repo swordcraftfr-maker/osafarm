@@ -272,3 +272,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.5
 - Fermeture du résultat par Échap et reprise conditionnelle du farming.
+
+## 0.11.6
+- Détection multi-échelle du résultat et diagnostic du verrou.
