@@ -1,6 +1,6 @@
 use eframe::egui;
 #[derive(Debug)]
-pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
+pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub xp_proposals:[Option<u32>;2],pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
 fn dark(c:egui::Color32)->bool {c.r()<75&&c.g()<75&&c.b()<105&&c.b()>=c.r().saturating_add(3)&&c.r().abs_diff(c.g())<22}
 fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
  let [w,h]=image.size;
@@ -21,7 +21,7 @@ fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
  out.sort_by_key(|v|std::cmp::Reverse(v.2*v.3));out.truncate(40);out
 }
 pub fn manual_boxes(image:&egui::ColorImage)->Vec<Group>{
- candidates(image).into_iter().map(|(x,y,w,h)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:h as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
+ candidates(image).into_iter().map(|(x,y,w,h)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:h as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
 }
 pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  let [w,h]=image.size;
@@ -75,8 +75,8 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
   let agree=|a:Option<u32>,b:Option<u32>|match(a,b){(Some(a),Some(b)) if a==b=>a,_=>0};
   let level=agree(level_of(&title),level_of(&title2));
   let xp=agree(xp_of(&raw),xp_of(&raw2));
-  if !title.to_lowercase().contains("niveau")&&!title2.to_lowercase().contains("niveau"){continue;}
-  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line+xp_height) as i32,raw_level:format!("{title} / {title2}"),raw_xp:format!("{raw} / {raw2}"),original,level_mask,xp_mask});
+  // Retain every geometric candidate for diagnostic review.
+  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line+xp_height) as i32,raw_level:format!("{title} / {title2}"),raw_xp:format!("{raw} / {raw2}"),xp_proposals:[xp_of(&raw),xp_of(&raw2)],original,level_mask,xp_mask});
  }
  groups.sort_by_key(|g|(std::cmp::Reverse(g.level>0&&g.xp>0),std::cmp::Reverse(g.xp),g.level));
  Ok(groups)
