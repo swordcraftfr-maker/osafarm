@@ -36,7 +36,11 @@ pub fn prepare(image:&egui::ColorImage,p:PanelRect)->Job{
  Job{regions}
 }
 fn read(data:Vec<u8>,digits:bool)->Result<String,String>{
- let mut cmd=Command::new("tesseract");
+ let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("ocr").join("5.5.0");
+ let exe=root.join("tesseract.exe");
+ if !exe.is_file(){return Err("Runtime OCR absent : relancez Lancer.cmd".into());}
+ let mut cmd=Command::new(exe);
+ cmd.arg("--tessdata-dir").arg(root.join("tessdata"));
  cmd.args(["stdin","stdout","--psm","7","-l","eng"]);
  if digits{cmd.args(["-c","tessedit_char_whitelist=0123456789"]);}
  #[cfg(windows)] {use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);}
