@@ -94,3 +94,6 @@ Validation clavier manuelle via inventaire, fermeture demandée sur confirmation
 
 ## Etat v0.6.6
 Message overlay persistant pendant la confirmation inventaire ; pas de changement de focus ni pause du moteur.
+
+## Etat v0.6.7
+Panneau central indépendant du survol, boutons natifs sans activation. Affiché à la sélection de cible ou test PostMessage. Pas de pause du moteur ni validation OCR.
