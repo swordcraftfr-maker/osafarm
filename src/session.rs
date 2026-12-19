@@ -28,20 +28,41 @@ struct ActionOcr {
     last_probe: Option<Instant>,
     pending: Option<std::sync::mpsc::Receiver<ActionReading>>,
     cached: Option<ActionReading>,
+    confirmed: Option<ActionLabel>,
+    failure_reported: bool,
 }
 
 impl ActionOcr {
-    fn label(&mut self, mask: Vec<u8>) -> Option<ActionLabel> {
+    fn diagnostic(&mut self, mask: Vec<u8>, visual: ActionLabel) -> Option<&'static str> {
+        let mut failed = false;
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
-                Ok(result) => { self.cached = Some(result); self.pending = None; }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => { self.pending = None; }
+                Ok(result) => {
+                    failed = result.1.is_none();
+                    self.cached = Some(result);
+                    self.pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    failed = true;
+                    self.pending = None;
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
+        if failed && !self.failure_reported {
+            self.failure_reported = true;
+            return Some("ACTION OCR UNAVAILABLE");
+        }
         // Both labels can share the same bounds, so key the cache by the text mask.
         if let Some((_, Some(label))) = self.cached.as_ref().filter(|(key, _)| *key == mask) {
-            return Some(*label);
+            if *label == visual && self.confirmed != Some(visual) {
+                self.confirmed = Some(visual);
+                return Some(match visual {
+                    ActionLabel::Ready => "ACTION OCR CONFIRMED READY",
+                    ActionLabel::EndTurn => "ACTION OCR CONFIRMED END TURN",
+                });
+            }
+            return None;
         }
         if self.pending.is_none() && self.last_probe.map_or(true, |t| t.elapsed() >= Duration::from_secs(2)) {
             self.last_probe = Some(Instant::now());
@@ -49,6 +70,11 @@ impl ActionOcr {
                 let label = crate::combat_vision::read_action_label(&mask);
                 (mask, label)
             }).ok();
+            failed |= self.pending.is_none();
+        }
+        if failed && !self.failure_reported {
+            self.failure_reported = true;
+            return Some("ACTION OCR UNAVAILABLE");
         }
         None
     }
@@ -350,9 +376,12 @@ impl Session {
  // Read the actual button before any other heuristics, including loading.
   let button=crate::combat_vision::action_button(&image);
   let hud_turn=button.is_some();
-  let label=button.and_then(|button| {
-      if button.matches_end_turn(&image) { Some(ActionLabel::EndTurn) }
-      else { self.action_ocr.label(button.label_mask(&image)) }
+   let label=button.map(|button| {
+       let visual=button.visual_label(&image);
+       if let Some(event)=self.action_ocr.diagnostic(button.label_mask(&image),visual) {
+           self.log_event(event);
+       }
+       visual
   });
   let end_turn=label==Some(ActionLabel::EndTurn);
  let loading=!hud_turn&&crate::farming::loading_frame(&image);
@@ -395,9 +424,27 @@ impl Session {
   if placement||hud_turn{self.victory_ocr=None;}
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat : placement={} prêt={} tour={} invocations={}",placement,self.ready_sent,hud_turn,self.invocation_mask.count_ones());}
   let previous_turn=self.turn_visual_active;
-   let turn_candidate=self.observe_action_button(hud_turn,label);
-   if hud_turn!=previous_turn {self.log_event(if hud_turn {"ACTION BUTTON VISIBLE"} else {"ACTION BUTTON LOST"});}
-  if turn_candidate && !self.map_loading && self.combat_pending && !self.result_seen && self.engage_armed && self.running() && !self.input.emergency_pressed()
+    let turn_candidate=self.observe_action_button(hud_turn);
+    if hud_turn!=previous_turn {self.log_event(if hud_turn {"ACTION BUTTON VISIBLE"} else {"ACTION BUTTON LOST"});}
+   // Give F1 priority if both inputs are eligible on the same capture.
+   let mut ready_attempted=false;
+   if self.observe_placement(placement) {
+       if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.ready_attempts<3&&self.ready_retry_at.map_or(true,|t|t.elapsed()>=Duration::from_secs(2)) {
+           if self.input.keyboard_ready(h) {
+               ready_attempted=true;
+               self.ready_attempts+=1;
+               self.ready_retry_at=Some(Instant::now());
+               self.log_event("ACTION F1");
+               self.farm_notice=match self.input.ready_combat(h) {
+                   Ok(())=>{self.ready_sent=true;self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},
+                   Err(e)=>{self.log_event(&format!("READY ERROR {e}"));e}
+               };
+           } else {
+               self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();
+           }
+       }
+   }
+   if turn_candidate && !ready_attempted && !self.map_loading && self.combat_pending && !self.result_seen && self.engage_armed && self.running() && !self.input.emergency_pressed()
      && self.invocation_wait.map_or(true,|at|Instant::now()>=at) {
  if let Some((at,slot,before))=self.invocation_pending.take() {
  if at.elapsed()<Duration::from_millis(800) {self.invocation_pending=Some((at,slot,before));}
@@ -425,7 +472,7 @@ impl Session {
  }
  }
    }else{self.victory_frames=0;if self.result_seen{self.result_clear=if hud_turn||visual{0}else{self.result_clear.saturating_add(1)};}}
- if placement{self.placement_frames=self.placement_frames.saturating_add(1);if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2&&self.ready_attempts<3&&self.ready_retry_at.map_or(true,|t|t.elapsed()>=Duration::from_secs(2)){if self.input.keyboard_ready(h){self.ready_attempts+=1;self.ready_retry_at=Some(Instant::now());self.log_event("ACTION F1");self.farm_notice=match self.input.ready_combat(h){Ok(())=>{self.ready_sent=true;self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},Err(e)=>{self.log_event(&format!("READY ERROR {e}"));e}};}else{self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
+  let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
  if self.combat_black_seen&&!self.map_loading&&!placement&&!visual&&!hud_turn&&!self.ready_sent&&!candidates.is_empty(){self.return_frames=self.return_frames.saturating_add(1);}else{self.return_frames=0;}
  if self.combat_pending&&self.return_frames>=3{
  self.result_seen=true;self.result_clear=4;self.log_event("TRANSITION MAP_RETURN_FALLBACK");
@@ -480,8 +527,12 @@ impl Session {
         let hud=overlay::Hud{notice:if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice},monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.combat_pending,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if self.focus_paused && inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
-    fn observe_action_button(&mut self, visible:bool, label:Option<ActionLabel>) -> bool {
-        if visible && label==Some(ActionLabel::EndTurn) {
+    fn observe_placement(&mut self, placement: bool) -> bool {
+        self.placement_frames = if placement { self.placement_frames.saturating_add(1) } else { 0 };
+        self.placement_frames >= 2
+    }
+    fn observe_action_button(&mut self, visible:bool) -> bool {
+        if visible {
             self.turn_visual_frames=self.turn_visual_frames.saturating_add(1);
         } else {
             self.turn_visual_frames=0;
@@ -555,23 +606,39 @@ mod tests {
         assert!(s.engage_armed && s.combat_pending && s.ready_sent);
     }
     #[test]
-    fn ready_and_unknown_are_active_without_allowing_invocation() {
+    fn green_button_allows_invocation_and_only_placement_allows_f1() {
         let mut s=Session::new(1);
-        for label in [Some(ActionLabel::Ready), None] {
-            assert!(!s.observe_action_button(true,label));
-            assert!(!s.observe_action_button(true,label));
-            assert!(s.turn_visual_active);
+        for (has_template, expected_f1) in [(false, true), (true, false)] {
+            let image = crate::combat_vision::tests::action_frame(has_template);
+            for stable in [false, true] {
+                let button = crate::combat_vision::action_button(&image);
+                let label = button.as_ref().map(|button| button.visual_label(&image));
+                assert_eq!(s.observe_placement(label == Some(ActionLabel::Ready)), stable && expected_f1);
+                assert_eq!(s.observe_action_button(button.is_some()), stable);
+            }
+            s.observe_action_button(false);
         }
     }
     #[test]
     fn action_ocr_does_not_reuse_a_label_for_changed_text() {
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut ocr = ActionOcr { last_probe: Some(Instant::now()), pending: Some(rx), cached: None };
+        let mut ocr = ActionOcr { last_probe: Some(Instant::now()), pending: Some(rx), ..Default::default() };
         tx.send((vec![1], Some(ActionLabel::Ready))).unwrap();
-        assert_eq!(ocr.label(vec![1]), Some(ActionLabel::Ready));
-        assert_eq!(ocr.label(vec![1]), Some(ActionLabel::Ready));
-        assert_eq!(ocr.label(vec![2]), None);
+        assert_eq!(ocr.diagnostic(vec![2], ActionLabel::Ready), None);
+        assert_eq!(ocr.diagnostic(vec![1], ActionLabel::EndTurn), None);
+        assert_eq!(ocr.diagnostic(vec![1], ActionLabel::Ready), Some("ACTION OCR CONFIRMED READY"));
+        assert_eq!(ocr.diagnostic(vec![1], ActionLabel::Ready), None);
         assert!(ocr.pending.is_none());
+    }
+    #[test]
+    fn unreadable_action_ocr_is_reported_once() {
+        let mut ocr = ActionOcr { last_probe: Some(Instant::now()), ..Default::default() };
+        for expected in [Some("ACTION OCR UNAVAILABLE"), None] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            tx.send((vec![1], None)).unwrap();
+            ocr.pending = Some(rx);
+            assert_eq!(ocr.diagnostic(vec![1], ActionLabel::Ready), expected);
+        }
     }
     #[test]
     fn missing_button_cancels_placement_without_unlocking_combat() {
@@ -580,11 +647,11 @@ mod tests {
         s.turn_visual_frames=2;s.invocation_attempted=1;
         s.invocation_pending=Some((Instant::now(),0,eframe::egui::ColorImage::default()));
         s.invocation_wait=Some(Instant::now());
-        assert!(!s.observe_action_button(false,None));
+        assert!(!s.observe_action_button(false));
         assert!(s.combat_pending && s.engage_armed);
         assert!(s.invocation_pending.is_none() && s.invocation_wait.is_none());
         assert_eq!(s.invocation_attempted,1);
-        assert!(!s.observe_action_button(true,Some(ActionLabel::EndTurn)));
-        assert!(s.observe_action_button(true,Some(ActionLabel::EndTurn)));
+        assert!(!s.observe_action_button(true));
+        assert!(s.observe_action_button(true));
     }
 }

@@ -201,8 +201,12 @@ pub fn action_button(image: &ColorImage) -> Option<ActionButton> {
 }
 
 impl ActionButton {
-    pub fn matches_end_turn(&self, image: &ColorImage) -> bool {
-        has_end_turn_label(image, self.0)
+    pub fn visual_label(&self, image: &ColorImage) -> ActionLabel {
+        if has_end_turn_label(image, self.0) {
+            ActionLabel::EndTurn
+        } else {
+            ActionLabel::Ready
+        }
     }
 
     pub fn label_mask(&self, image: &ColorImage) -> Vec<u8> {
@@ -289,7 +293,7 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const FLOOR: Color32 = Color32::from_rgb(220, 239, 228);
@@ -315,35 +319,41 @@ mod tests {
         out
     }
 
-    #[test]
-    fn recognizes_label_without_timer_and_rejects_color_only() {
+    pub(crate) fn action_frame(has_template: bool) -> ColorImage {
         let mut frame = ColorImage::new([320, 720], Color32::BLACK);
-        let (left, top) = (24, 42);
-        let rect = (left, top, left + 176, top + 44);
-        let lime = Color32::from_rgb(147, 171, 12);
+        paint(&mut frame, (24, 42, 200, 86), Color32::from_rgb(147, 171, 12));
+        if has_template {
+            for (y, row) in LABEL.iter().enumerate() {
+                for (x, byte) in row.bytes().enumerate() {
+                    if byte == b'#' {
+                        let (x, y) = (54 + 2 * x, 57 + 2 * y);
+                        paint(&mut frame, (x, y, x + 2, y + 2), Color32::WHITE);
+                    }
+                }
+            }
+        }
+        frame
+    }
+
+    #[test]
+    fn visual_phase_uses_end_turn_template_without_ocr_or_timer() {
+        let mut frame = ColorImage::new([320, 720], Color32::BLACK);
         assert!(action_button(&frame).is_none());
         for color in [
             Color32::from_rgb(72, 217, 176),
             Color32::from_rgb(245, 190, 90),
         ] {
-            paint(&mut frame, rect, color);
+            paint(&mut frame, (24, 42, 200, 86), color);
             assert!(action_button(&frame).is_none());
         }
-        paint(&mut frame, rect, lime);
-        assert!(!action_button(&frame).unwrap().matches_end_turn(&frame));
-        for (y, row) in LABEL.iter().enumerate() {
-            for (x, byte) in row.bytes().enumerate() {
-                if byte == b'#' {
-                    let (x, y) = (54 + 2 * x, 57 + 2 * y);
-                    paint(&mut frame, (x, y, x + 2, y + 2), Color32::WHITE);
-                }
-            }
-        }
-        assert!(action_button(&frame).unwrap().matches_end_turn(&frame));
+        let frame = action_frame(false);
+        assert_eq!(action_button(&frame).unwrap().visual_label(&frame), ActionLabel::Ready);
+        let mut frame = action_frame(true);
+        assert_eq!(action_button(&frame).unwrap().visual_label(&frame), ActionLabel::EndTurn);
         let larger = stretch(&frame, 2);
-        assert!(action_button(&larger).unwrap().matches_end_turn(&larger));
+        assert_eq!(action_button(&larger).unwrap().visual_label(&larger), ActionLabel::EndTurn);
         paint(&mut frame, (54, 57, 170, 71), Color32::WHITE);
-        assert!(!action_button(&frame).unwrap().matches_end_turn(&frame));
+        assert_eq!(action_button(&frame).unwrap().visual_label(&frame), ActionLabel::Ready);
     }
 
     #[test]
