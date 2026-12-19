@@ -73,3 +73,6 @@ Compilation Windows v0.5.8 confirmée par utilisateur avec avertissement float_l
 
 ## Etat v0.5.9
 Tests clavier historiques restaurés, exploration UIA limitée à 200 éléments et invocation par nom unique. Worker PowerShell sans dépendance Cargo supplémentaire. Validation Windows en attente.
+
+## Etat v0.6.0
+Catalogue de raccourcis AZERTY dans Paramètres. Maintien Y obligatoire, Ctrl pour seconde barre. Valeurs inconnues non inventées. Persistance et moteur de maintien à développer. Compilation à confirmer.
