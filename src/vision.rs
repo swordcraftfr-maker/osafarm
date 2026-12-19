@@ -89,3 +89,23 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
  }
  best
 }
+
+#[cfg(windows)]
+pub fn refresh_hz(target:isize)->u32 {
+ use windows_sys::Win32::Graphics::Gdi::*;
+ unsafe {
+  let monitor=MonitorFromWindow(target as _,MONITOR_DEFAULTTONEAREST);
+  let mut info:MONITORINFOEXW=std::mem::zeroed();
+  info.monitorInfo.cbSize=std::mem::size_of::<MONITORINFOEXW>() as u32;
+  if GetMonitorInfoW(monitor,(&mut info as *mut MONITORINFOEXW).cast())!=0 {
+   let mut mode:DEVMODEW=std::mem::zeroed();
+   mode.dmSize=std::mem::size_of::<DEVMODEW>() as u16;
+   if EnumDisplaySettingsW(info.szDevice.as_ptr(),ENUM_CURRENT_SETTINGS,&mut mode)!=0 && mode.dmDisplayFrequency>1 {
+    return mode.dmDisplayFrequency;
+   }
+  }
+ }
+ 60
+}
+#[cfg(not(windows))]
+pub fn refresh_hz(_:isize)->u32{60}
