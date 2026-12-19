@@ -190,3 +190,6 @@ HUD natif réorganisé ; état farming intégré au panneau et bouton contextuel
 
 ## Etat v0.9.3
 Migration graphique progressive : tiny-skia pour les cartes et boutons du HUD, GDI pour le texte et UpdateLayeredWindow pour la composition. Pas de migration GPU à ce stade.
+
+## Etat v0.9.4
+Commande farming commune HUD et diagnostic ; démarrage explicite de la session sur demande. Cause exacte du défaut HUD non confirmée.
