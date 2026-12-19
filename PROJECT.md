@@ -32,3 +32,6 @@ Commandes natives de capture sur overlay BGRA/DWM, sans activation de la fenetre
 
 ## Etat v0.4.3
 Chronometre monotone par session, pause et reprise, remise a zero a l'arret. Bandeau actualise a la seconde et lors des changements d'etat. Compilation non verifiee.
+
+## Etat v0.4.4
+Contour turquoise en observation, ambre en pause, gris a l'arret. Redessin sur changement d'etat ou geometrie, rendu BGRA/DWM conserve.
