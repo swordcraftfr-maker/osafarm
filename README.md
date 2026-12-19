@@ -10,6 +10,10 @@ Sessions en mémoire, capture GDI de la zone client visible du jeu actif, diagno
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux. L'engagement et les invocations sont également expérimentaux ; pas de navigation autonome, de bestiaire intégré ni de persistance. Les raccourcis de combat utilisent des entrées au premier plan : le jeu doit rester actif. Un retour positif de l'API Windows ne prouve pas une réaction du jeu.
 
+Le tour est signalé par le bouton « FIN DE TOUR » (forme, palette et motif du libellé français), sans dépendre de la barre de temps. Tant que le bouton est reconnu, OsaFarm ne confirme pas la fin, ne réarme pas l'engagement et ne clique pas sur un groupe. Deux captures positives sont requises pour tenter une invocation ; la disparition du bouton interrompt cette tentative mais ne vaut pas fin de combat. Désactiver l'engagement reste possible.
+
+Après le raccourci de sort, OsaFarm compare la capture de placement à la précédente. Il vise le centre d'un losange bleu aligné avec la grille, sur un sol clair non occupé avant sélection. Une interruption visible du losange ou un sol masqué annule cette case. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé. Les seuils sont regroupés dans `src/combat_vision.rs` ; les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
