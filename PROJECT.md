@@ -97,3 +97,6 @@ Message overlay persistant pendant la confirmation inventaire ; pas de changemen
 
 ## Etat v0.6.7
 Panneau central indépendant du survol, boutons natifs sans activation. Affiché à la sélection de cible ou test PostMessage. Pas de pause du moteur ni validation OCR.
+
+## Etat v0.6.8
+Surveillance du focus à chaque tick de session sélectionnée. Pause automatique distincte de la pause manuelle ; reprise de capture au retour du focus. Validation clavier conservée. Pas de moteur farming opérationnel.
