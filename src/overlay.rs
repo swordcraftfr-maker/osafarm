@@ -240,8 +240,8 @@ mod platform {
                         let good=g.level>0&&g.xp>0;
                         let color=if good&&n==0{0x00ffd065}else if good{0x0048d9b0}else{0x00ffa52e};
                         let colorref=((color&255)<<16)|(color&0xff00)|((color>>16)&255);
-                        let split=(g.width as f64*0.20).round() as i32;
-                        let regions=if manual{vec![(y,split,18),(y+split,g.height-split,19)]}else{vec![(y,g.height,if good{0}else{11})]};
+                        
+                        let regions=if manual{vec![(y,g.height,18)]}else{vec![(y,g.height,if good{0}else{11})]};
                         for (ry,rh,kind) in regions{if rh<3{continue;}for (xx,yy,ww,hh) in [(x,ry,g.width,3),(x,ry+rh-3,g.width,3),(x,ry,3,rh),(x+g.width-3,ry,3,rh)]{
                             let bar=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT,class.as_ptr(),std::ptr::null(),WS_POPUP,xx,yy,ww,hh,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                             if !bar.is_null(){let _=SetWindowDisplayAffinity(bar,0x11);let _=present(bar,kind,xx,yy,ww,hh,if n==0{State::Paused}else{State::Running},0,None,None,None);let _=colorref;SetWindowPos(bar,HWND_TOPMOST,xx,yy,ww,hh,SWP_NOACTIVATE|SWP_SHOWWINDOW);self.group_bars.push(bar);}
