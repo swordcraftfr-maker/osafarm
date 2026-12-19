@@ -163,3 +163,6 @@ Provisionnement via winget, recherche des emplacements usuels et validation vers
 
 ## Etat v0.8.6
 Icônes vectorielles originales rasterisées en mémoire, sans police ni ressource officielle. Échec de préparation OCR non bloquant ; version moteur toujours figée. Cause exacte de l'échec utilisateur non connue.
+
+## Etat v0.8.7
+Symboles élémentaires corrigés selon choix utilisateur ; OCR inchangé.
