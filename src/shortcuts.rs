@@ -21,6 +21,8 @@ impl Default for Profile {
  }
 }
 impl Profile {
+ pub fn spell_key(&self,i:usize)->&str { if i>=24{return "";} &self.rows[27+(i%12)*2+i/12].key }
+
  pub fn ui(&mut self,ui:&mut egui::Ui){
   let accent=egui::Color32::from_rgb(72,217,176);
   let panel=egui::Color32::from_rgb(26,35,49);
