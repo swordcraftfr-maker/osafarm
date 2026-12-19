@@ -507,8 +507,15 @@ fn spell_shortcut_impl(h:isize,w:isize,key:&str)->Result<(),String>{
  unsafe {
   let mut keys=Vec::new();
   if ctrl{keys.push(0x11u16);}if shift{keys.push(0x10);}if alt{keys.push(0x12);}keys.push(vk);
-  for &k in &keys{if !game_active(h)||emergency(){for &release in keys.iter().rev(){keybd_event(release as u8,0,KEYEVENTF_KEYUP,0);}return Err("Entrée annulée".into());}keybd_event(k as u8,0,0,0);}
-  for &k in keys.iter().rev(){keybd_event(k as u8,0,KEYEVENTF_KEYUP,0);}
+  // Never release a key physically held by the user.
+  if [0x11,0x10,0x12,0x5b,0x5c].iter().any(|&k|GetAsyncKeyState(k)<0)||GetAsyncKeyState(vk as i32)<0{return Err("Raccourci suspendu : touche déjà maintenue".into());}
+  let mut pressed=Vec::new();
+  for &k in &keys{
+   if !game_active(h)||emergency(){for &release in pressed.iter().rev(){keybd_event(release as u8,0,KEYEVENTF_KEYUP,0);}return Err("Entrée annulée".into());}
+   keybd_event(k as u8,0,0,0);pressed.push(k);
+  }
+  std::thread::sleep(std::time::Duration::from_millis(45));
+  for &k in pressed.iter().rev(){keybd_event(k as u8,0,KEYEVENTF_KEYUP,0);}
  }
  Ok(())
 }
