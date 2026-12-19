@@ -433,7 +433,7 @@ impl Diagnostic {
  }
  pub fn ready_combat(&self,h:isize)->Result<(),String>{
   let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;
-  character_key(h,w,0x70)
+  spell_shortcut_impl(h,w,"F1")
  }
  pub fn open_character(&self,h:isize)->Result<(),String>{
   let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez d'abord le clavier avec I")?;
@@ -492,6 +492,7 @@ fn spell_shortcut_impl(h:isize,w:isize,key:&str)->Result<(),String>{
    "ctrl"|"control"=>ctrl=true,"shift"|"maj"=>shift=true,"alt"=>alt=true,
    _=>{
     if vk.is_some(){return Err("Raccourci ambigu".into());}
+    if part.eq_ignore_ascii_case("F1"){vk=Some(0x70u16);continue;}
     let mut chars=part.chars();
     let ch=chars.next().ok_or("Raccourci vide")?;
     if chars.next().is_some()||ch as u32>65535{return Err("Raccourci non pris en charge".into());}
