@@ -34,7 +34,7 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
   let title=read(y,false,145)?;if !title.to_lowercase().contains("niveau"){continue;}
   let level=title.split_whitespace().last().and_then(|v|v.trim_matches(|c:char|!c.is_ascii_digit()).parse::<u32>().ok()).unwrap_or(0);
   let raw_xp=read(y+line,false,105)?;let upper=raw_xp.trim().to_uppercase();let raw=upper.strip_suffix("XP").or_else(||upper.strip_suffix("X P")).unwrap_or("");
-  let digits:String=raw.chars().filter(|c|!c.is_whitespace()&&*c!=\u{0027}\u{0027}).collect();
+  let digits:String=raw.chars().filter(|c|!c.is_whitespace()).collect();
   let xp=digits.parse::<u32>().unwrap_or(0);
   groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line*2) as i32,raw_level:title,raw_xp});
  }
