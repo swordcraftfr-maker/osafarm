@@ -277,6 +277,7 @@ pub struct Session {
     ready_retry_at:Option<Instant>,
     ready_last_sent:Option<Instant>,
     invocation_mask:u32,
+    invocation_order:[usize;24],
     invocation_attempted:u32,
     invocation_pending:Option<(Instant,usize,eframe::egui::ColorImage)>,
     invocation_wait:Option<Instant>,
@@ -331,6 +332,7 @@ impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, inactive_turn_frames:0, invocation_no_target:None,
         spell_calibration_size:None,grey_spell_slots:0,end_turn_sent_at:None,end_turn_retried:false,
+        invocation_order:std::array::from_fn(|slot|slot),
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
@@ -362,6 +364,7 @@ impl Session {
             self.result_seen=false;
             self.reset_combat_actions();
             self.invocation_mask=0;
+            self.invocation_order=std::array::from_fn(|slot|slot);
             self.monster_count=None;
             self.status=if target.is_some(){"Fenêtre sélectionnée"}else{"Sélectionnez une fenêtre"}.into();
         }
@@ -374,6 +377,40 @@ impl Session {
     pub fn toggle_farm_manual(&mut self){let enable=!self.farm_manual;self.cancel_farm();self.farm_manual=enable;self.farm_notice=if enable{"Maintenez Z manuellement"}else{"Test manuel arrêté"}.into();}
     pub fn farm_results(&self)->&[crate::farming::Group]{&self.farm_groups}
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
+
+    fn next_invocation(&self,remaining:u32,grey:u32)->Option<usize> {
+        self.invocation_order.iter().copied().find(|slot|remaining & !grey & (1u32<<slot)!=0)
+    }
+
+    pub fn invocation_ui(&mut self,ui:&mut eframe::egui::Ui,shortcuts:&crate::shortcuts::Profile) {
+        use eframe::egui;
+        ui.heading("Ordre des invocations");
+        ui.label("Coche les sorts à utiliser. Le rang 1 est essayé en premier.");
+        let active:Vec<_>=self.invocation_order.iter().copied().enumerate().filter(|&(_,slot)|self.invocation_mask & (1<<slot)!=0).collect();
+        let mut swap=None;
+        if active.is_empty(){ui.label("Aucun sort sélectionné.");}
+        egui::ScrollArea::vertical().id_salt("invocation_priority").max_height(170.0).show(ui,|ui|{
+            for (rank,&(index,slot)) in active.iter().enumerate(){
+                ui.horizontal(|ui|{
+                    ui.strong(format!("{}.",rank+1));
+                    ui.label(format!("Sort {} · {}",slot+1,shortcuts.spell_key(slot)));
+                    if ui.add_enabled(rank>0,egui::Button::new("↑")).on_hover_text("Monter dans l’ordre").clicked(){swap=Some((index,active[rank-1].0));}
+                    if ui.add_enabled(rank+1<active.len(),egui::Button::new("↓")).on_hover_text("Descendre dans l’ordre").clicked(){swap=Some((index,active[rank+1].0));}
+                });
+            }
+        });
+        if let Some((a,b))=swap {self.invocation_order.swap(a,b);}
+        ui.collapsing("Choisir les sorts d’invocation",|ui|{
+            for row in 0..2 {
+                ui.horizontal_wrapped(|ui|{
+                    for slot in row*12..row*12+12 {
+                        let mut enabled=self.invocation_mask & (1<<slot)!=0;
+                        if ui.add_enabled(enabled || !shortcuts.spell_key(slot).trim().is_empty(),egui::Checkbox::new(&mut enabled,(slot+1).to_string())).changed(){self.invocation_mask^=1<<slot;}
+                    }
+                });
+            }
+        });
+    }
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Analyse demandée".into();if !self.running()&&!self.selection_paused{self.start();}}
     fn cancel_farm(&mut self){self.reset_engagement_attempts();self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
     fn cancel_panel(&mut self){
@@ -923,7 +960,7 @@ impl Session {
          let remaining=self.invocation_mask & !self.invocation_attempted;
          if self.invocation_pending.is_some() {
              self.resolve_invocation(h,image,send);
-         } else if let Some(slot)=(0..24usize).find(|i|remaining & !grey_slots & (1u32<<*i)!=0) {
+         } else if let Some(slot)=self.next_invocation(remaining,grey_slots) {
             self.invocation_attempted|=1u32<<slot;
             let result=send(&self.input,h,CombatInput::Key(shortcuts.spell_key(slot)));
             match self.record_send(result) {
@@ -1311,6 +1348,17 @@ mod tests {
         assert_eq!(s.invocation_attempted,1);
         assert!(!s.observe_action_button(true));
         assert!(s.observe_action_button(true));
+    }
+
+    #[test]
+    fn configured_priority_skips_grey_and_already_attempted_spells() {
+        let mut s=Session::new(1);
+        s.invocation_order.swap(0,3);
+        let configured=0b1011;
+        assert_eq!(s.next_invocation(configured,0),Some(3));
+        assert_eq!(s.next_invocation(configured,0b1000),Some(1));
+        assert_eq!(s.next_invocation(configured & !0b1010,0),Some(0));
+        assert_eq!(s.next_invocation(0b1000,0b1000),None);
     }
 
     #[test]
