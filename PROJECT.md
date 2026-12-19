@@ -226,3 +226,6 @@ Détection de rectangles complets, rapport hauteur/largeur 0,55 à 4, remplissag
 
 ## Etat v0.10.5
 Conservation des candidats géométriques et affichage des propositions XP individuelles. Classement indicatif, aucune action automatique.
+
+## Etat v0.11.0
+Détection chromatique et géométrique sans OpenCV. Cible proche du centre écran, pas de localisation personnage. Clic unique explicite, entrée en combat non vérifiée.
