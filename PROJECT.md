@@ -106,3 +106,6 @@ Refonte visuelle des panneaux natifs sans changement de la logique de focus. Ren
 
 ## Etat v0.7.0
 Détecteur visuel expérimental sans OCR, rectangle suivi par overlay transparent. Ouverture manuelle C ; ouverture automatique et reconnaissance du titre à venir. Faux positifs possibles.
+
+## Etat v0.7.1
+Détection activée uniquement par test dédié ; C envoyé une fois au HWND clavier validé. Heuristique de proportions, pas encore de template matching ni OCR.
