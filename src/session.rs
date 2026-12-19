@@ -1,0 +1,111 @@
+use crate::{vision, overlay};
+use std::time::{Duration, Instant};
+
+struct Sample { latency: f64, fps: f64, status: String, changed: Option<Instant> }
+struct Worker {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    latest: std::sync::Arc<std::sync::Mutex<Option<Sample>>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+impl Worker {
+    fn start(target: isize) -> Self {
+        use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
+        let stop = Arc::new(AtomicBool::new(false));
+        let latest = Arc::new(Mutex::new(None));
+        let (flag, output) = (stop.clone(), latest.clone());
+        let thread = std::thread::spawn(move || {
+            use std::hash::{Hash, Hasher};
+            let mut fingerprint = None;
+            let mut changed = None;
+            let mut count = 0;
+            let mut fps = 0.0;
+            let mut since = Instant::now();
+            while !flag.load(Ordering::Relaxed) {
+                let start = Instant::now();
+                let result = vision::capture(Some(target));
+                let latency = start.elapsed().as_secs_f64()*1000.0;
+                let status = match result {
+                    Ok(image) => {
+                        let mut hash = std::collections::hash_map::DefaultHasher::new();
+                        for p in image.pixels.iter().step_by(16) { p.to_array().hash(&mut hash); }
+                        let h = hash.finish();
+                        if fingerprint != Some(h) { changed = Some(Instant::now()); fingerprint = Some(h); }
+                        if image.pixels.iter().all(|p| p.r()<5 && p.g()<5 && p.b()<5) { "Capture noire".into() }
+                        else { count += 1; format!("Capture {} x {}", image.size[0], image.size[1]) }
+                    }
+                    Err(e) => e,
+                };
+                if since.elapsed() >= Duration::from_secs(1) { fps = count as f64 / since.elapsed().as_secs_f64(); count=0; since=Instant::now(); }
+                if let Ok(mut slot) = output.lock() { *slot = Some(Sample { latency, fps, status, changed }); }
+                std::thread::sleep(Duration::from_millis(33).saturating_sub(start.elapsed()));
+            }
+        });
+        Self { stop, latest, thread: Some(thread) }
+    }
+}
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(t) = self.thread.take() { let _ = t.join(); }
+    }
+}
+
+#[derive(Default)]
+pub struct Character {
+    pub name: String,
+    pub level: Option<u32>,
+    pub xp: Option<u64>,
+    pub hp: Option<u32>,
+    pub max_hp: Option<u32>,
+    pub ap: Option<u32>,
+    pub mp: Option<u32>,
+}
+pub struct Session {
+    pub id: u64,
+    pub target: Option<isize>,
+    pub character: Character,
+    worker: Option<Worker>,
+    outline: overlay::Outline,
+    pub status: String,
+    pub latency: Option<f64>,
+    pub fps: f64,
+    pub changed: Option<Instant>,
+}
+impl Session {
+    pub fn new(id:u64) -> Self {
+        Self { id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+    }
+    pub fn running(&self)->bool { self.worker.is_some() }
+    pub fn bind(&mut self,target:Option<isize>) {
+        if self.target != target {
+            self.stop();
+            self.target=target;
+            self.character=Character::default();
+            self.status="Fenêtre sélectionnée".into();
+        }
+    }
+    pub fn start(&mut self) {
+        if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h)); self.status="Observation".into(); } }
+    }
+    pub fn pause(&mut self) { self.worker=None; self.fps=0.0; self.status="En pause".into(); }
+    pub fn stop(&mut self) { self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn tick(&mut self, selected:bool) {
+        self.outline.update(if selected {self.target} else {None});
+        if let Some(worker)=&self.worker {
+            if let Ok(mut slot)=worker.latest.try_lock() {
+                if let Some(s)=slot.take() { self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn characters_are_isolated() {
+        let mut a=Session::new(1); let b=Session::new(2);
+        a.character.name="Test".into(); a.character.level=Some(20);
+        assert!(b.character.name.is_empty()); assert_eq!(b.character.level,None);
+        a.bind(Some(1)); assert_eq!(a.character.level,None);
+    }
+}
