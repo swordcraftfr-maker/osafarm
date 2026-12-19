@@ -7,6 +7,19 @@ fn valid_spell_rect([w,h]:[usize;2],(x,y):(i32,i32),(right,bottom):(i32,i32))->b
         &&(bottom-y) as usize>=geo::y(h,geo::SPELL_RECT_MIN[1])
 }
 
+struct SpellSnapshot {
+    image:eframe::egui::ColorImage,
+    texture:eframe::egui::TextureHandle,
+    first:Option<eframe::egui::Pos2>,
+    selection:Option<((i32,i32),(i32,i32))>,
+}
+
+fn snapshot_point(size:[usize;2],preview:eframe::egui::Rect,p:eframe::egui::Pos2)->(i32,i32) {
+    let x=((p.x-preview.left())/preview.width()).clamp(0.0,1.0);
+    let y=((p.y-preview.top())/preview.height()).clamp(0.0,1.0);
+    ((x*size[0] as f32).round() as i32,(y*size[1] as f32).round() as i32)
+}
+
 #[cfg(test)]
 #[test]
 fn spell_rect_matches_at_three_resolutions() {
@@ -283,6 +296,7 @@ pub struct Session {
     invocation_wait:Option<Instant>,
     invocation_no_target:Option<usize>,
     spell_calibrating:bool,
+    spell_snapshot:Option<SpellSnapshot>,
     spell_first:Option<(i32,i32)>,
     spell_key_down:bool,
     spell_icons:Vec<String>,
@@ -332,7 +346,7 @@ impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, inactive_turn_frames:0, invocation_no_target:None,
         spell_calibration_size:None,grey_spell_slots:0,end_turn_sent_at:None,end_turn_retried:false,
-        invocation_order:std::array::from_fn(|slot|slot),
+        invocation_order:std::array::from_fn(|slot|slot),spell_snapshot:None,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
@@ -357,6 +371,7 @@ impl Session {
             self.ocr_status.clear();
             self.panel_message.clear();
             self.spell_rect=None;
+            self.spell_snapshot=None;
             self.spell_calibration_size=None;
             self.grey_spell_slots=0;
             self.spell_icons.clear();
@@ -389,9 +404,20 @@ impl Session {
             let status=if self.spell_calibrating {if self.spell_first.is_some(){"2/2 · coin inférieur droit"}else{"1/2 · coin supérieur gauche"}}
                 else if self.spell_rect.is_some(){"Barre calibrée · Ctrl affiche la grille en jeu"}else{"Barre non calibrée"};
             ui.label(status);
-            ui.label("Dans le jeu, affiche deux rangées de 12 sorts en couleur. Ctrl + clic aux deux coins extérieurs de la barre.");
+            ui.label("Affiche deux rangées de 12 sorts en couleur, puis sélectionne la barre sur une capture figée ici.");
             ui.small("La calibration désarme l’engagement automatique. Réactive-le après vérification.");
-            if ui.add_enabled(self.target.is_some(),egui::Button::new(if self.spell_calibrating {"Annuler"}else{"Calibrer la barre"})).clicked(){self.toggle_spell_calibration();}
+            if ui.add_enabled(self.target.is_some(),egui::Button::new("Capturer et calibrer")).clicked(){
+                self.cancel_farm();self.input.cancel();self.spell_calibrating=false;self.spell_first=None;
+                self.spell_snapshot=None;
+                match vision::capture(self.target) {
+                    Ok(image)=>{
+                        let texture=ui.ctx().load_texture("Capture de calibration",image.clone(),egui::TextureOptions::LINEAR);
+                        self.spell_snapshot=Some(SpellSnapshot{image,texture,first:None,selection:None});
+                    }
+                    Err(e)=>self.farm_notice=format!("Calibration : {e}"),
+                }
+            }
+            if self.farm_notice.starts_with("Calibration : "){ui.label(&self.farm_notice);}
         });
         ui.heading("Ordre des invocations");
         ui.label("Coche les sorts à utiliser. Le rang 1 est essayé en premier.");
@@ -422,12 +448,87 @@ impl Session {
     }
 
     fn toggle_spell_calibration(&mut self) {
+        self.spell_snapshot=None;
         self.cancel_farm();
         self.input.cancel();
         self.spell_key_down=true;
         self.spell_calibrating=!self.spell_calibrating;
         self.spell_first=None;
         self.farm_notice=if self.spell_calibrating {"1/2 · Ctrl + clic au coin supérieur gauche"}else{"Calibration annulée"}.into();
+    }
+
+    pub fn snapshot_ui(&mut self,ctx:&eframe::egui::Context) {
+        use eframe::egui;
+        let Some(snap)=&mut self.spell_snapshot else {return;};
+        let mut open=true;
+        let mut confirm=false;
+        let screen=ctx.screen_rect().size();
+        egui::Window::new("Calibration sur capture").open(&mut open).resizable(false)
+            .default_width(screen.x*0.82).show(ctx,|ui| {
+                ui.label("Trace un rectangle autour des deux rangées, puis valide. Rien n’est envoyé au jeu.");
+                let native=snap.texture.size_vec2();
+                let scale=(ui.available_width()/native.x).min(screen.y*0.72/native.y).min(1.0);
+                let (rect,response)=ui.allocate_exact_size(native*scale,egui::Sense::drag());
+                let painter=ui.painter();
+                painter.image(snap.texture.id(),rect,egui::Rect::from_min_max(egui::Pos2::ZERO,egui::pos2(1.0,1.0)),egui::Color32::WHITE);
+                let pointer=ctx.input(|i|i.pointer.latest_pos());
+                if response.drag_started(){snap.first=ctx.input(|i|i.pointer.press_origin()).or(pointer);snap.selection=None;}
+                let mut preview=None;
+                if let (Some(first),Some(pointer))=(snap.first,pointer) {
+                    let area=egui::Rect::from_two_pos(rect.clamp(first),rect.clamp(pointer));
+                    preview=Some(area);
+                    if response.drag_stopped(){
+                        snap.selection=Some((snapshot_point(snap.image.size,rect,area.min),snapshot_point(snap.image.size,rect,area.max)));
+                        snap.first=None;
+                    }
+                }
+                if preview.is_none() {
+                    preview=snap.selection.map(|((x,y),(r,b))|{
+                        let [w,h]=snap.image.size;
+                        let p=|x,y|egui::pos2(rect.left()+x as f32/w as f32*rect.width(),rect.top()+y as f32/h as f32*rect.height());
+                        egui::Rect::from_min_max(p(x,y),p(r,b))
+                    });
+                }
+                let valid=snap.selection.is_some_and(|(a,b)|valid_spell_rect(snap.image.size,a,b));
+                if let Some(area)=preview {
+                    let color=if valid || snap.first.is_some(){egui::Color32::from_rgb(72,217,176)}else{egui::Color32::LIGHT_RED};
+                    ui.painter().rect_stroke(area,0.0,egui::Stroke::new(2.0_f32,color));
+                    let grid=egui::Stroke::new(1.0_f32,color);
+                    for n in 1..12 {let x=area.left()+area.width()*n as f32/12.0;ui.painter().line_segment([egui::pos2(x,area.top()),egui::pos2(x,area.bottom())],grid);}
+                    ui.painter().line_segment([egui::pos2(area.left(),area.center().y),egui::pos2(area.right(),area.center().y)],grid);
+                }
+                if snap.selection.is_some() && !valid {ui.label("Sélection trop petite : trace à nouveau les deux rangées.");}
+                confirm=ui.add_enabled(valid,egui::Button::new("Valider la barre")).clicked();
+            });
+        if confirm {
+            if let Some(snap)=self.spell_snapshot.take(){
+                if let Some((a,b))=snap.selection{self.save_spell_calibration(&snap.image,a,b);}
+            }
+        } else if !open {self.spell_snapshot=None;}
+    }
+
+    fn save_spell_calibration(&mut self,image:&eframe::egui::ColorImage,a:(i32,i32),b:(i32,i32))->bool {
+        use std::fmt::Write;
+        if !valid_spell_rect(image.size,a,b) || image.size[0].checked_mul(image.size[1])!=Some(image.pixels.len()){return false;}
+        let (x,y,right,bottom)=(a.0 as usize,a.1 as usize,b.0 as usize,b.1 as usize);
+        self.spell_icons=(0..24).map(|i|{
+            let mut out=String::with_capacity(21*21*6);
+            for yy in 0..21 {for xx in 0..21 {
+                let sx=x+((i%12)*21+xx)*(right-x)/(12*21);
+                let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);
+                let c=image.pixels[sy*image.size[0]+sx];
+                let _=write!(out,"{:02x}{:02x}{:02x}",c.r(),c.g(),c.b());
+            }}
+            out
+        }).collect();
+        self.spell_rect=Some((x,y,right,bottom));
+        self.spell_calibration_size=Some(image.size);
+        self.grey_spell_slots=0;
+        self.spell_calibrating=false;
+        self.spell_first=None;
+        self.farm_notice="Barre calibrée".into();
+        self.log_event("SPELL CALIBRATION OK");
+        true
     }
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Analyse demandée".into();if !self.running()&&!self.selection_paused{self.start();}}
     fn cancel_farm(&mut self){self.reset_engagement_attempts();self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
@@ -479,7 +580,7 @@ impl Session {
             }}
         }
         let foreground=self.target.is_some_and(crate::input::game_active);
-        if !selected {self.monster_click=false;self.spell_first=None;}
+        if !selected {self.monster_click=false;self.spell_first=None;self.spell_snapshot=None;}
         if !selected { self.victory_ocr=None;self.missing_combat_frames=0; }
         if !selected && self.running() {
             if let Some(start)=self.started.take(){self.elapsed+=start.elapsed();}
@@ -494,7 +595,7 @@ impl Session {
             self.start();
         }
         let emergency=self.input.emergency_pressed();
-        if emergency{self.cancel_farm();self.cancel_panel();self.send_error=None;self.spell_calibrating=false;self.spell_first=None;}
+        if emergency{self.cancel_farm();self.cancel_panel();self.send_error=None;self.spell_calibrating=false;self.spell_first=None;self.spell_snapshot=None;}
         if selected && !self.manual_paused && (self.panel_test||self.ocr_requested) {
             if let Some(h)=self.target {
                 if self.panel_open_pending {
@@ -515,27 +616,9 @@ impl Session {
                 self.log_event(&format!("SPELL CALIBRATION point={p:?}"));
                 if let Some(a)=self.spell_first {
                     if let Ok(image)=vision::capture(Some(h)) {
-                        if valid_spell_rect(image.size,a,p) {
-                            let (x,y,right,bottom)=(a.0 as usize,a.1 as usize,p.0 as usize,p.1 as usize);
-                            self.spell_icons=(0..24).map(|i|{
-                                use std::fmt::Write;
-                                let mut out=String::new();
-                                for yy in 0..21 {for xx in 0..21 {
-                                    let sx=x+((i%12)*21+xx)*(right-x)/(12*21);
-                                    let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);
-                                    let c=image.pixels[sy*image.size[0]+sx];
-                                    let _=write!(out,"{:02x}{:02x}{:02x}",c.r(),c.g(),c.b());
-                                }}
-                                out
-                            }).collect();
-                            self.spell_rect=Some((x,y,right,bottom));
-                            self.spell_calibration_size=Some(image.size);
-                            self.grey_spell_slots=0;
-                            self.spell_calibrating=false;
-                            self.spell_first=None;
-                            self.farm_notice="Barre calibrée".into();
-                            self.log_event("SPELL CALIBRATION OK");
-                        } else {self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}
+                        if !self.save_spell_calibration(&image,a,p) {
+                            self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();
+                        }
                     }
                 } else {
                     self.spell_first=Some(p);
@@ -599,7 +682,7 @@ impl Session {
     }
 
     fn diagnostic_active(&self) -> bool {
-        self.spell_calibrating || self.farm_requested || self.ocr_busy() || self.panel_test
+        self.spell_calibrating || self.spell_snapshot.is_some() || self.farm_requested || self.ocr_busy() || self.panel_test
     }
 
     fn release_group_key(&mut self) -> Result<(),String> {
@@ -1366,6 +1449,22 @@ mod tests {
         assert_eq!(s.invocation_attempted,1);
         assert!(!s.observe_action_button(true));
         assert!(s.observe_action_button(true));
+    }
+
+    #[test]
+    fn scaled_snapshot_maps_back_to_client_and_saves_all_icons() {
+        use eframe::egui::{pos2,Color32,ColorImage,Rect};
+        let mut s=Session::new(1);
+        let image=ColorImage::new([1280,720],Color32::from_rgb(16,32,48));
+        let preview=Rect::from_min_max(pos2(20.0,30.0),pos2(660.0,390.0));
+        let a=snapshot_point(image.size,preview,pos2(420.0,345.0));
+        let b=snapshot_point(image.size,preview,pos2(660.0,380.0));
+        assert_eq!((a,b),((800,630),(1280,700)));
+        assert!(!s.save_spell_calibration(&image,a,a));
+        assert!(s.save_spell_calibration(&image,a,b));
+        assert_eq!(s.spell_rect,Some((800,630,1280,700)));
+        assert_eq!(s.spell_calibration_size,Some(image.size));
+        assert_eq!(s.spell_icons,vec!["102030".repeat(21*21);24]);
     }
 
     #[test]

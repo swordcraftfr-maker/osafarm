@@ -17,6 +17,7 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
 ## Fiabilité des sessions (après 0.12.4)
+- Calibration sur capture : la fenêtre sélectionnée est capturée sans activation. Le rectangle tracé dans l’aperçu est rapporté aux dimensions de la capture ; validation explicite et même échantillonnage des 24 emplacements que la méthode de la surcouche. Changer de session ou de fenêtre annule la capture en cours.
 - Calibration guidée : le bouton de Raccourcis et celui de la surcouche partagent la même transition, avec arrêt de l’engagement ; le premier coin est matérialisé par un repère transparent. Le rectangle confirmé sert à l’aperçu et à la référence des sorts.
 - Priorité des invocations : permutation des 24 emplacements par session, remise à l’ordre numérique au changement de fenêtre. Un sort exclu, grisé ou déjà tenté n’est pas choisi, quel que soit son rang.
 - PRÊT : sur placement stable, un clic sur le bouton détecté peut remplacer le deuxième F1, ou servir lorsque le clavier n’est pas validé. La cadence de 750 ms et le plafond global de trois envois sont conservés. La grille seule conserve le chemin clavier.

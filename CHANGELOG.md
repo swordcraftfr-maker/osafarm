@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Calibration : capture figée dans OsaFarm avec sélection de la barre par glisser et aperçu de la grille avant validation. Aucun clic ni touche envoyé au jeu pour cette méthode.
 - Calibration : bouton dans Raccourcis, étapes numérotées et repère en jeu sur le premier coin posé.
 - Invocations : liste modifiable dans Raccourcis, avec rang, emplacement et touche ; les flèches changent l’ordre sans modifier les raccourcis.
 - Tour actif : intervalle minimal entre captures ramené à 125 ms et premier contrôle de l’aperçu dès 80 ms ; la limite de 900 ms et la validation des cases restent inchangées.

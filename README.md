@@ -38,7 +38,9 @@ Si FIN DE TOUR reste visible et actif pendant 1,2 s après l’envoi, un seul cl
 
 Dans **Raccourcis → Ordre des invocations**, coche les emplacements à utiliser et déplace-les avec les flèches. Le rang 1 passe en premier, sauf si le sort est grisé ou a déjà été essayé. L’ordre est conservé pour la fenêtre sélectionnée pendant la session.
 
-Le bouton **Calibrer la barre** se trouve au-dessus de la liste. Une fois le jeu au premier plan, fais Ctrl + clic au coin supérieur gauche, puis au coin inférieur droit : le premier coin est marqué en jeu. Après calibration, maintiens Ctrl pour vérifier les contours de la grille et réactive l’engagement si nécessaire.
+Dans **Raccourcis**, clique sur **Capturer et calibrer**, trace un rectangle autour des deux rangées de sorts sur l’image figée et vérifie la grille avant de valider. Les icônes doivent être en couleur sur la capture. Rien n’est envoyé au jeu et les Ctrl + clics dans le jeu ne sont pas nécessaires ; la méthode de la surcouche reste disponible. Réactive ensuite l’engagement si nécessaire.
+
+Les raccourcis d’automatisation sont adressés à la fenêtre sélectionnée, sans exiger qu’elle soit au premier plan. Un envoi accepté ne garantit pas que le jeu traite la touche. Une fenêtre minimisée ne fournit pas de capture exploitable.
 
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
