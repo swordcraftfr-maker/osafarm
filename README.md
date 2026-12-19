@@ -30,6 +30,8 @@ La référence de sol accepte le sol clair et le vert tactique mesuré en jeu. P
 
 Si aucun des sorts d’invocation configurés ne produit de cible valide (par exemple faute de PA ou à la limite d’invocations), OsaFarm passe le tour après les essais bornés. Sans raccourci utilisable, il clique sur FIN DE TOUR après deux captures concordantes. Le journal `ACTION END TURN` indique l’envoi et `END TURN PHASE_CHANGED` la confirmation visuelle de la phase inactive. Le nombre de PA et la limite ne sont pas lus directement.
 
+Calibrez la barre quand les invocations sont disponibles et leurs icônes en couleur. OsaFarm peut ignorer une icône nettement grisée par rapport à cette référence et passer le tour si tous les sorts restants sont grisés sur deux captures (`INVOCATION GREY`). Une simple différence de couleur ne suffit pas. Après un redimensionnement, recalibrez pour réactiver cette comparaison ; sinon les tentatives bornées restent le mode de secours.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.

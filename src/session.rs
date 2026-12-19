@@ -282,6 +282,8 @@ pub struct Session {
     spell_key_down:bool,
     spell_icons:Vec<String>,
     spell_rect:Option<(usize,usize,usize,usize)>,
+    spell_calibration_size:Option<[usize;2]>,
+    grey_spell_slots:u32,
     victory_ocr:Option<std::sync::mpsc::Receiver<Result<bool,String>>>,
     victory_probe:Option<Instant>,
     result_seen:bool,
@@ -324,6 +326,7 @@ pub struct Session {
 impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, inactive_turn_frames:0, invocation_no_target:None,
+        spell_calibration_size:None,grey_spell_slots:0,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
@@ -348,6 +351,8 @@ impl Session {
             self.ocr_status.clear();
             self.panel_message.clear();
             self.spell_rect=None;
+            self.spell_calibration_size=None;
+            self.grey_spell_slots=0;
             self.spell_icons.clear();
             self.in_combat=false;
             self.result_seen=false;
@@ -446,7 +451,39 @@ impl Session {
             self.invocation_pending=None;
         }
         let down=crate::input::calibration_click();
-        if selected&&foreground&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){if valid_spell_rect(image.size,a,p) {let w=image.size[0];let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
+        if selected && foreground && self.spell_calibrating && down && !self.spell_key_down {
+            if let Some((h,p))=self.target.and_then(|h|crate::input::cursor_target(h).map(|p|(h,p))) {
+                self.log_event(&format!("SPELL CALIBRATION point={p:?}"));
+                if let Some(a)=self.spell_first {
+                    if let Ok(image)=vision::capture(Some(h)) {
+                        if valid_spell_rect(image.size,a,p) {
+                            let (x,y,right,bottom)=(a.0 as usize,a.1 as usize,p.0 as usize,p.1 as usize);
+                            self.spell_icons=(0..24).map(|i|{
+                                use std::fmt::Write;
+                                let mut out=String::new();
+                                for yy in 0..21 {for xx in 0..21 {
+                                    let sx=x+((i%12)*21+xx)*(right-x)/(12*21);
+                                    let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);
+                                    let c=image.pixels[sy*image.size[0]+sx];
+                                    let _=write!(out,"{:02x}{:02x}{:02x}",c.r(),c.g(),c.b());
+                                }}
+                                out
+                            }).collect();
+                            self.spell_rect=Some((x,y,right,bottom));
+                            self.spell_calibration_size=Some(image.size);
+                            self.grey_spell_slots=0;
+                            self.spell_calibrating=false;
+                            self.spell_first=None;
+                            self.farm_notice="Barre calibrée".into();
+                            self.log_event("SPELL CALIBRATION OK");
+                        } else {self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}
+                    }
+                } else {
+                    self.spell_first=Some(p);
+                    self.farm_notice="Coin bas droit : Ctrl + clic".into();
+                }
+            }
+        }
         self.spell_key_down=down;
         if !selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
         if !selected{self.farm_manual_at=None;self.farm_manual_boxes.clear();self.engagement_seen.clear();}
@@ -618,6 +655,7 @@ impl Session {
         self.placement_frames=0;
         self.observe_action_button(false);
         self.invocation_attempted=0;
+        self.grey_spell_slots=0;
         self.victory_ocr=None;
         self.victory_probe=None;
     }
@@ -801,7 +839,8 @@ impl Session {
                     send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
         // After a spell has been attempted, a grid without HUD may be its
         // preview, not deployment: do not send F1 or select a new spell here.
-        if label.is_none() && placement_zone && self.invocation_attempted != 0 {
+         if label.is_none() && placement_zone && self.invocation_attempted != 0 {
+             self.grey_spell_slots=0;
             self.placement_frames=0;
             if act && self.engage_armed && self.turn_visual_active && self.invocation_pending.is_some() {
                 self.resolve_invocation(h,image,send);
@@ -828,7 +867,8 @@ impl Session {
             self.farm_notice=format!("Invocation {} : aucune case bleue valide",slot+1);
         }
         if !act || !self.engage_armed {return;}
-        if placement {
+         if placement {
+             self.grey_spell_slots=0;
             if self.ready_attempts>=3 {
                 self.farm_notice="Placement : F1 manuel requis après trois tentatives".into();
                 if stable_placement && self.ready_retry_at.is_some_and(|at|Instant::now()>=at) {
@@ -850,17 +890,24 @@ impl Session {
             } else {self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}
             return;
         }
-        if !stable_turn || self.end_turn_sent || self.invocation_wait.is_some_and(|at|Instant::now()<at) {return;}
-        if self.invocation_pending.is_some() {
-            self.resolve_invocation(h,image,send);
-        } else if let Some(slot)=(0..24usize).find(|i|self.invocation_mask & !self.invocation_attempted & (1u32<<*i)!=0) {
+         let grey_slots=if self.turn_visual_active {self.grey_spells(image)} else {0};
+         let confirmed_grey=self.grey_spell_slots & grey_slots;
+         self.grey_spell_slots=grey_slots;
+         if !stable_turn || self.end_turn_sent || self.invocation_wait.is_some_and(|at|Instant::now()<at) {return;}
+         let remaining=self.invocation_mask & !self.invocation_attempted;
+         if self.invocation_pending.is_some() {
+             self.resolve_invocation(h,image,send);
+         } else if let Some(slot)=(0..24usize).find(|i|remaining & !grey_slots & (1u32<<*i)!=0) {
             self.invocation_attempted|=1u32<<slot;
             let result=send(&self.input,h,CombatInput::Key(shortcuts.spell_key(slot)));
             match self.record_send(result) {
                 Ok(())=>{self.invocation_no_target=None;self.invocation_pending=Some((Instant::now(),slot,image.clone()));self.log_event(&format!("INVOCATION SELECT slot={} key={}",slot+1,shortcuts.spell_key(slot)));},
                 Err(e)=>{self.log_event(&format!("INVOCATION SELECT REFUSED slot={} {e}",slot+1));self.invocation_wait=Some(Instant::now()+Duration::from_secs(2));self.farm_notice="Raccourci d’invocation non transmis".into();}
             }
-         } else if self.invocation_mask != 0 && label==Some(ActionLabel::EndTurn) {
+         } else if self.invocation_mask != 0 && remaining & !confirmed_grey == 0 && label==Some(ActionLabel::EndTurn) {
+             if confirmed_grey & remaining != 0 {
+                 self.log_event(&format!("INVOCATION GREY mask={}",confirmed_grey & remaining));
+             }
              let key=shortcuts.end_turn_key();
              let (action,via)=if !key.is_empty() && self.input.keyboard_ready(h) {
                  (CombatInput::Key(key),"key")
@@ -883,6 +930,40 @@ impl Session {
             if self.end_turn_sent {self.log_event("END TURN PHASE_CHANGED");}
             self.end_turn_sent=false;
         }
+    }
+
+    fn grey_spells(&self,image:&eframe::egui::ColorImage)->u32 {
+        let [w,h]=image.size;
+        let Some((left,top,right,bottom))=self.spell_rect else {return 0;};
+        if self.spell_calibration_size!=Some(image.size) || right>w || bottom>h
+            || right<=left || bottom<=top || w.checked_mul(h)!=Some(image.pixels.len()) {return 0;}
+        let mut mask=0;
+        for (slot,reference) in self.spell_icons.iter().take(24).enumerate() {
+            if self.invocation_mask & (1<<slot)==0 || reference.len()!=21*21*6 {continue;}
+            let mut evidence=0;
+            let mut faded=0;
+            for yy in 5..16 {for xx in 5..16 {
+                let offset=(yy*21+xx)*6;
+                let Some(rgb)=reference.get(offset..offset+6) else {continue;};
+                let Ok(old)=u32::from_str_radix(rgb,16) else {continue;};
+                let before=[(old>>16) as u8,(old>>8) as u8,old as u8];
+                let sx=left+((slot%12)*21+xx)*(right-left)/(12*21);
+                let sy=top+((slot/12)*21+yy)*(bottom-top)/(2*21);
+                let p=image.pixels[sy*w+sx];
+                let after=[p.r(),p.g(),p.b()];
+                let spread=|c:[u8;3]|c.into_iter().max().unwrap()-c.into_iter().min().unwrap();
+                let sum=|c:[u8;3]|c.into_iter().map(u32::from).sum::<u32>();
+                let chroma=spread(before);
+                if chroma<26 || sum(before)<135 {continue;}
+                evidence+=1;
+                let current=spread(after);
+                let luminance=sum(after);
+                if u16::from(current)*100 <= u16::from(chroma)*65 && current<=35
+                    && luminance*100 <= sum(before)*85 && luminance*3>=sum(before) {faded+=1;}
+            }}
+            if evidence>=20 && faded*100>=evidence*80 {mask|=1<<slot;}
+        }
+        mask
     }
 
     fn resolve_invocation(&mut self, h:isize, image:&eframe::egui::ColorImage,
@@ -922,6 +1003,7 @@ impl Session {
             self.turn_visual_frames=self.turn_visual_frames.saturating_add(1);
         } else {
             self.turn_visual_frames=0;
+            self.grey_spell_slots=0;
             self.invocation_pending=None;
             self.invocation_wait=None;
             self.invocation_no_target=None;
@@ -1200,6 +1282,37 @@ mod tests {
         assert_eq!(s.invocation_attempted,1);
         assert!(!s.observe_action_button(true));
         assert!(s.observe_action_button(true));
+    }
+
+    #[test]
+    fn calibrated_spell_skips_only_confirmed_grey_at_the_same_size() {
+        use eframe::egui::{Color32,ColorImage};
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        s.invocation_mask=1;
+        s.spell_rect=Some((0,0,120,24));
+        s.spell_calibration_size=Some([160,48]);
+        s.spell_icons=vec!["d08030".repeat(21*21)];
+        let grey=ColorImage::new([160,48],Color32::from_rgb(82,75,68));
+        let colored=ColorImage::new([160,48],Color32::from_rgb(40,100,230));
+        let dark=ColorImage::new([160,48],Color32::BLACK);
+        assert_eq!(s.grey_spells(&grey),1);
+        for frame in [&colored,&dark,&ColorImage::new([161,48],grey.pixels[0])] {
+            assert_eq!(s.grey_spells(frame),0);
+        }
+        let clicks=std::cell::Cell::new(0);
+        let send=|_:&crate::input::Diagnostic,_:isize,action:CombatInput<'_>|{
+            assert!(matches!(action,CombatInput::Click(10,10)));
+            clicks.set(clicks.get()+1);
+            Ok(())
+        };
+        let profile=crate::shortcuts::Profile::default();
+        let tick=|s:&mut Session|s.combat_frame(1,&grey,&profile,Some(ActionLabel::EndTurn),Some((10,10)),false,true,&send);
+        tick(&mut s);
+        assert_eq!(clicks.get(),0);
+        tick(&mut s);
+        assert_eq!(clicks.get(),1);
+        assert_eq!(s.invocation_attempted,0);
     }
 
     #[test]
