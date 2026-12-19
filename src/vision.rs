@@ -31,6 +31,7 @@ pub fn physical_click(handle:Option<isize>,x:i32,y:i32)->Result<String,String>{
 pub fn physical_click(_:Option<isize>,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
 
 pub type PanelRect=(i32,i32,i32,i32);
+pub const PANEL_RATIO:f64=0.584;
 /// Locate connected dark blue regions, allowing text and icon holes.
 pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
  let [w,h]=image.size;let step=4;let (gw,gh)=(w/step,h/step);
@@ -52,8 +53,17 @@ pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
   if bw<35||bh<55||bw>gw*3/4||bh>gh*95/100{continue;}
   let ratio=bw as f64/bh as f64;let fill=count as f64/(bw*bh) as f64;
   if !(0.38..=0.85).contains(&ratio)||fill<0.42{continue;}
-  let score=fill*(1.0-(ratio-0.583).abs())*(bw*bh) as f64;
-  if score>best_score{best_score=score;best=Some(((l*step) as i32,(t*step) as i32,(bw*step) as i32,(bh*step) as i32));}
+  let error=(ratio/PANEL_RATIO-1.0).abs();
+  let score=fill*(bw*bh) as f64/(1.0+12.0*(error/0.05).powi(2));
+  if score>best_score{
+   best_score=score;
+   // Fit inside the candidate: never extend into unrelated scenery.
+   let fw=((bw*step) as f64).min((bh*step) as f64*PANEL_RATIO).round() as i32;
+   let fh=(fw as f64/PANEL_RATIO).round() as i32;
+   let x=(l*step) as i32+((bw*step) as i32-fw)/2;
+   let y=(t*step) as i32+((bh*step) as i32-fh)/2;
+   best=Some((x,y,fw,fh));
+  }
  }
  best
 }
