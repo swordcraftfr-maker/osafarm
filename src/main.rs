@@ -48,22 +48,38 @@ impl eframe::App for App {
         });
         egui::SidePanel::left("controls").default_width(220.0).show(ctx,|ui| {
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("SESSIONS").strong());
-                if ui.button("+").on_hover_text("Nouvelle session").clicked() {
-                    self.sessions.push(Session::new(self.next_id)); self.next_id+=1; self.active=self.sessions.len()-1;
-                }
-                if ui.add_enabled(self.sessions.len()>1,egui::Button::new("×")).on_hover_text("Fermer la session sélectionnée").clicked() {
-                    self.sessions.remove(self.active); self.active=self.active.min(self.sessions.len()-1);
-                }
-            });
-            egui::ScrollArea::vertical().id_salt("sessions").max_height(130.0).show(ui,|ui| {
+            ui.label(egui::RichText::new("MES SESSIONS").small().strong().color(egui::Color32::LIGHT_GRAY));
+            egui::ScrollArea::vertical().id_salt("sessions").max_height(180.0).show(ui,|ui| {
                 for (i,s) in self.sessions.iter().enumerate() {
                     let name=if s.character.name.is_empty() {format!("Session {:02}",s.id)} else {s.character.name.clone()};
-                    if ui.selectable_label(self.active==i,format!("{} {}",if s.running() {"●"} else {"○"},name)).clicked() {self.active=i;}
+                    let subtitle=if s.running() {"Observation"} else if s.status=="En pause" {"En pause"} else if s.target.is_some() {"Prête"} else {"Fenêtre à sélectionner"};
+                    let color=if s.running() {egui::Color32::from_rgb(72,217,176)} else if s.status=="En pause" {egui::Color32::from_rgb(245,190,90)} else {egui::Color32::GRAY};
+                    let (rect,response)=ui.allocate_exact_size(egui::vec2(ui.available_width(),46.0),egui::Sense::click());
+                    let fill=if self.active==i {egui::Color32::from_rgb(30,80,73)} else if response.hovered() {egui::Color32::from_rgb(35,46,62)} else {egui::Color32::from_rgb(26,35,49)};
+                    let p=ui.painter().with_clip_rect(rect);
+                    p.rect_filled(rect,6.0,fill);
+                    p.circle_filled(rect.left_center()+egui::vec2(12.0,0.0),4.0,color);
+                    p.text(rect.left_top()+egui::vec2(24.0,7.0),egui::Align2::LEFT_TOP,name,egui::FontId::proportional(14.0),egui::Color32::WHITE);
+                    p.text(rect.left_top()+egui::vec2(24.0,25.0),egui::Align2::LEFT_TOP,subtitle,egui::FontId::proportional(11.0),egui::Color32::LIGHT_GRAY);
+                    if response.clicked() {self.active=i;}
                 }
             });
+            if ui.add_sized([ui.available_width(),28.0],egui::Button::new("+  Nouvelle session").fill(egui::Color32::from_rgb(24,105,87))).clicked() {
+                self.sessions.push(Session::new(self.next_id)); self.next_id+=1; self.active=self.sessions.len()-1;
+            }
+            if self.sessions.len()>1 {
+                let key=egui::Id::new("close_session").with(self.sessions[self.active].id);
+                let confirm=ctx.data(|d|d.get_temp::<bool>(key)).unwrap_or(false);
+                if confirm {
+                    ui.label("Fermer et perdre les données ?");
+                    ui.horizontal(|ui| {
+                        if ui.button("Confirmer").clicked() {self.sessions.remove(self.active); self.active=self.active.min(self.sessions.len()-1);ctx.data_mut(|d|d.insert_temp(key,false));}
+                        if ui.button("Annuler").clicked() {ctx.data_mut(|d|d.insert_temp(key,false));}
+                    });
+                } else if ui.button("Fermer la session").clicked() {ctx.data_mut(|d|d.insert_temp(key,true));}
+            }
             ui.separator();
+            ui.label(egui::RichText::new("FENÊTRE ET CAPTURE").small().color(egui::Color32::LIGHT_GRAY));
             let occupied:Vec<isize>=self.sessions.iter().enumerate().filter(|(i,_)|*i!=self.active).filter_map(|(_,s)|s.target).collect();
             let s=&mut self.sessions[self.active];
             ui.push_id(s.id,|ui| {
