@@ -25,13 +25,11 @@ impl Default for Diagnostic {
     fn default()->Self { Self {keyboard_prompt:false,keyboard_confirm:None,keyboard_valid:None,groups_held:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
-    pub fn reset_target(&mut self) {
+    pub fn reset_target(&mut self, bound:bool) {
         // Preserve an already-running UIA job so it still blocks another invocation.
-        // The keyboard prompt is never opened on its own: it covers the game and
-        // broke the in-game tests. Validate it from the Entrées page when needed.
         self.cancel();
         self.keyboard_valid=None;self.notice=None;self.x=0;self.y=0;
-        self.keyboard_prompt=false;
+        self.keyboard_prompt=bound;
     }
     pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     // Validation tied to the target window only: the child that received the test
@@ -40,6 +38,7 @@ impl Diagnostic {
     // path still re-resolves the recipient and checks it strictly.
     pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,_)|root==h&&window_usable(h))}
     pub fn emergency_pressed(&self)->bool {emergency()}
+    pub fn open_keyboard_prompt(&mut self){if self.keyboard_valid.is_none(){self.keyboard_prompt=true;}}
     pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
         if !yes {if self.keyboard_confirm.take().is_some(){self.keyboard_prompt=true;}else{self.cancel();} self.notice=None;return;}

@@ -274,7 +274,7 @@ impl Session {
             self.stop();
             self.target=target;
             self.outline.hide();
-            self.input.reset_target();
+            self.input.reset_target(target.is_some());
             self.character=Character::default();
             self.ocr_status.clear();
             self.panel_message.clear();
@@ -416,6 +416,7 @@ impl Session {
             if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
                 if self.farm_since.take().is_some(){self.input.release_groups();}self.farm_job=None;
                 self.farm_notice=if !selected||inactive {"Analyse : pause, jeu inactif"}else if !ready {"Analyse : pause, validez le clavier"}else if self.ocr_busy() {"Analyse : attente OCR personnage"}else{"Analyse : session en pause"}.into();
+                if selected&&!ready&&self.input.keyboard_panel().is_none() {self.input.open_keyboard_prompt();}
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
                 if let Some(h)=self.target {match self.input.show_groups(h){
                     Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z maintenu : capture dans 350 ms".into();},

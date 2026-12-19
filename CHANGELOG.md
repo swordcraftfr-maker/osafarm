@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Validation clavier : le panneau de test d'inventaire revient — à la sélection d'une fenêtre et quand une analyse attend un clavier validé — et reste ouvert jusqu'à la réponse.
 - Validation clavier : elle ne dépend plus du handle enfant qui a reçu le test (le jeu le recrée, la validation expirait aussitôt) ; elle suit la fenêtre cible, et chaque envoi re-vérifie le destinataire.
 - Détection : le rapport hauteur/largeur des groupes et des monstres ne dépend plus de la taille de la capture ; le mélanger aux deux axes sur un client non 16:9 (1500 × 1400) rejetait toutes les composantes et les monstres disparaissaient.
 - Validation du clavier : plus d'ouverture automatique (à la sélection d'une fenêtre ou au lancement d'une analyse) ; le panneau recouvrait le jeu et cassait les essais. Elle reste disponible dans Souris et entrées.
