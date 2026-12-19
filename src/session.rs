@@ -299,11 +299,11 @@ impl Session {
  if confirmed{self.victory_frames=1;self.result_clear=0;}
  if placement{self.victory_ocr=None;}
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat : placement={} prêt={} tour={} invocations={}",placement,self.ready_sent,hud_turn,self.invocation_mask.count_ones());}
- if self.combat_pending && !self.map_loading && !self.result_seen && !visual && hud_turn && (self.ready_sent || !placement) { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
+ if self.combat_pending && !self.map_loading && !self.result_seen && !visual && hud_turn && !placement { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
  let turn_candidate=self.turn_visual_frames>=2;
  if turn_candidate!=self.turn_visual_active {self.turn_visual_active=turn_candidate;self.log_event(if turn_candidate {"TURN VISUAL CANDIDATE"} else {"TURN VISUAL LOST"});}
  if !turn_candidate || !self.engage_armed || !self.running() || self.input.emergency_pressed() {
- if self.turn_visual_frames==0 {self.invocation_pending=None;self.invocation_attempted=0;self.invocation_wait=None;}
+ if self.turn_visual_frames==0 {self.invocation_pending=None;self.invocation_wait=None;}
  } else if self.invocation_wait.map_or(true,|at|Instant::now()>=at) {
  if let Some((at,slot,before))=self.invocation_pending.take() {
  if at.elapsed()<Duration::from_millis(800) {self.invocation_pending=Some((at,slot,before));}
@@ -324,7 +324,7 @@ impl Session {
  self.invocation_attempted|=1u32<<slot;
  match self.input.spell_shortcut(h,shortcuts.spell_key(slot)){
  Ok(())=>{self.invocation_pending=Some((Instant::now(),slot,image.clone()));self.log_event(&format!("INVOCATION SELECT slot={} key={}",slot+1,shortcuts.spell_key(slot)));},
- Err(e)=>{self.invocation_attempted&=!(1u32<<slot);self.invocation_wait=Some(Instant::now()+Duration::from_secs(2));self.log_event(&format!("INVOCATION ERROR {e}"));self.farm_notice=e;}
+ Err(e)=>{self.invocation_wait=Some(Instant::now()+Duration::from_secs(2));self.log_event(&format!("INVOCATION ERROR {e}"));self.farm_notice=e;}
  }
  }
  }
