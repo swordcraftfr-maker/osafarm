@@ -250,12 +250,13 @@ impl Session {
  let eligible=!self.map_loading&&self.combat_pending&&!placement&&self.ready_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(5));
  let visual=eligible&&crate::farming::victory_visible(&image);
  let mut confirmed=false;
- if let Some(rx)=&self.victory_ocr{match rx.try_recv(){Ok(v)=>{confirmed=v&&visual;self.victory_ocr=None;self.log_event(&format!("RESULT OCR confirmed={confirmed}"));},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.victory_ocr=None;},_=>{}}}
- if visual&&!self.result_seen&&self.victory_ocr.is_none()&&self.victory_probe.map_or(true,|t|t.elapsed()>=Duration::from_secs(2)){
+ let mut rejected=false;
+ if let Some(rx)=&self.victory_ocr{match rx.try_recv(){Ok(v)=>{confirmed=v&&visual;rejected=!v;self.victory_ocr=None;self.log_event(&format!("RESULT OCR confirmed={confirmed}"));},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.victory_ocr=None;},_=>{}}}
+ if visual&&(!self.result_seen||self.escape_sent)&&self.victory_ocr.is_none()&&self.victory_probe.map_or(true,|t|t.elapsed()>=Duration::from_secs(2)){
  self.victory_probe=Some(Instant::now());let (tx,rx)=std::sync::mpsc::channel();self.victory_ocr=Some(rx);let frame=image.clone();std::thread::spawn(move||{let _=tx.send(crate::farming::victory_text(&frame));});
  }
- let victory=visual&&(confirmed||self.result_seen);
- if confirmed{self.victory_frames=1;}
+ let victory=visual&&(confirmed||(self.result_seen&&!self.escape_sent));
+ if confirmed{self.victory_frames=1;self.result_clear=0;}
  if placement{self.victory_ocr=None;}
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat verrouillé | résultat : {}",if victory{"détecté"}else{"non détecté"});}
  if victory {
@@ -264,17 +265,17 @@ impl Session {
  self.result_seen=true;
  if !self.input.keyboard_ready(h){self.farm_notice="Résultat détecté : Échap manuel requis".into();}
  if self.engage_armed&&self.running()&&!self.escape_sent&&self.input.keyboard_ready(h)&&!self.input.emergency_pressed(){
- self.escape_sent=true;self.log_event("ACTION ESCAPE");self.farm_notice=match self.input.dismiss_result(h){Ok(())=>{self.escape_at=Some(Instant::now());"Échap transmis : attente fermeture".into()},Err(e)=>e};
+ self.escape_sent=true;self.log_event("ACTION ESCAPE");self.farm_notice=match self.input.dismiss_result(h){Ok(())=>{self.escape_at=Some(Instant::now());self.victory_ocr=None;self.victory_probe=None;"Échap transmis : attente fermeture".into()},Err(e)=>e};
  }
  }
- }else{self.victory_frames=0;if self.result_seen{self.result_clear=self.result_clear.saturating_add(1);}}
+ }else{self.victory_frames=0;if self.result_seen{if !visual||rejected{self.result_clear=self.result_clear.saturating_add(1);}}}
  if placement{self.placement_frames=self.placement_frames.saturating_add(1);if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.ready_sent=true;self.log_event("ACTION F1");self.farm_notice=match self.input.ready_combat(h){Ok(())=>{self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},Err(e)=>e};}else{self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
  if self.combat_black_seen&&!self.map_loading&&!placement&&!visual&&!candidates.is_empty(){self.return_frames=self.return_frames.saturating_add(1);}else{self.return_frames=0;}
  if self.combat_pending&&self.return_frames>=3{
  self.result_seen=true;self.result_clear=4;self.log_event("TRANSITION MAP_RETURN_FALLBACK");
  }
- if let Some(at)=self.escape_at{if at.elapsed()<Duration::from_secs(5){self.farm_notice=format!("Retour carte : attente {} s",5-at.elapsed().as_secs());}else if victory{self.farm_notice="Résultat encore détecté après 5 s".into();}}
- if self.result_seen&&self.result_clear>=4&&!self.map_loading&&!placement&&!victory&&self.escape_at.map_or(true,|at|at.elapsed()>=Duration::from_secs(5)){self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.farm_notice="Résultat fermé : reprise de la recherche".into();self.log_event("TRANSITION RESULT_CLOSED");}
+ if let Some(at)=self.escape_at{if at.elapsed()<Duration::from_secs(5){self.farm_notice=format!("Retour carte : attente {} s",5-at.elapsed().as_secs());}else if self.combat_pending{self.farm_notice=format!("Retour carte : confirmation {}/4",self.result_clear);}}
+ if self.result_seen&&self.result_clear>=4&&self.victory_ocr.is_none()&&!self.map_loading&&!placement&&!victory&&self.escape_at.map_or(true,|at|at.elapsed()>=Duration::from_secs(5)){self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.farm_notice="Résultat fermé : reprise de la recherche".into();self.log_event("TRANSITION RESULT_CLOSED");}
                             if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
                             if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&self.input.keyboard_ready(h)&&self.input.keyboard_panel().is_none(){
                                 self.farm_notice=format!("Recherche : {} candidats",candidates.len());if let Some(g)=candidates.first(){self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.ready_sent=false;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
