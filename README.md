@@ -158,3 +158,5 @@ Version 0.10.5 : tableau des XP proposées par les deux lectures OCR, y compris 
 Version 0.11.0 : détection directe expérimentale des monstres noirs, rectangles et test de clic unique SendMessage depuis Farming. OCR conservé.
 
 Version 0.11.1 : compteur permanent dans le bandeau et interrupteur d’engagement à clic unique, désarmé après émission.
+
+Version 0.11.2 : reconnaissance expérimentale du placement par couleurs des cases et bouton vert, F1 unique après engagement OsaFarm et deux observations.
