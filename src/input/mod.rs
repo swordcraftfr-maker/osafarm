@@ -132,7 +132,7 @@ impl Diagnostic {
             frame().show(ui,|ui|{
                 ui.set_width(ui.available_width());
                 ui.heading("03  Tests clavier");
-                ui.small("Touche I, délai 3 secondes, coordonnées de ciblage souris.");
+                ui.small("Touche I, délai 3 secondes. Recherche automatique du destinataire Chromium.");
                 ui.horizontal_wrapped(|ui|{
                     for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {
                         if ui.add_enabled(enabled && self.key_pending.is_none(),egui::Button::new(label)).clicked(){
@@ -259,7 +259,8 @@ fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<
         if IsWindow(h)==0 || IsWindowVisible(h)==0 || IsIconic(h)!=0 || emergency(){return Err("Clavier : cible indisponible ou annulation".into());}
         use windows_sys::Win32::Graphics::Gdi::{ClientToScreen,ScreenToClient};
         let mut rect:RECT=std::mem::zeroed();
-        if GetClientRect(h,&mut rect)==0 || x<0 || y<0 || x>=rect.right || y>=rect.bottom {return Err("Clavier : coordonnées de ciblage invalides".into());}
+        if GetClientRect(h,&mut rect)==0 || rect.right<=0 || rect.bottom<=0 {return Err("Clavier : zone client invalide".into());}
+        let (x,y)=if (x==0 && y==0) || x<0 || y<0 || x>=rect.right || y>=rect.bottom {(rect.right/2,rect.bottom/2)}else{(x,y)};
         let mut point=POINT{x,y};
         if ClientToScreen(h,&mut point)==0 {return Err("Clavier : conversion impossible".into());}
         let mut recipient=h;
@@ -269,6 +270,30 @@ fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<
             let next=ChildWindowFromPointEx(recipient,local,CWP_SKIPINVISIBLE|CWP_SKIPDISABLED|CWP_SKIPTRANSPARENT);
             if next.is_null() || next==recipient {break;}
             recipient=next;
+        }
+        // Prefer the previously validated window class, independently of mouse coordinates.
+        fn chromium(w:HWND)->bool {
+            let mut buf=[0u16;256];
+            let n=unsafe {GetClassNameW(w,buf.as_mut_ptr(),256)}.max(0) as usize;
+            String::from_utf16_lossy(&buf[..n])=="Chrome_WidgetWin_1"
+        }
+        unsafe extern "system" fn collect(w:HWND,data:LPARAM)->BOOL {
+            let found=unsafe {&mut *(data as *mut Vec<HWND>)};
+            if chromium(w) && unsafe {IsWindowVisible(w)}!=0 {found.push(w);}
+            1
+        }
+        let mut candidates:Vec<HWND>=Vec::new();
+        EnumChildWindows(h,Some(collect),&mut candidates as *mut Vec<HWND> as LPARAM);
+        if chromium(h) {candidates.push(h);}
+        if !chromium(recipient) {
+            if candidates.len()==1 {recipient=candidates[0];}
+            else {
+                let thread=GetWindowThreadProcessId(h,std::ptr::null_mut());
+                let mut info:GUITHREADINFO=std::mem::zeroed();
+                info.cbSize=std::mem::size_of::<GUITHREADINFO>() as u32;
+                if thread!=0 && GetGUIThreadInfo(thread,&mut info)!=0 && candidates.contains(&info.hwndFocus) {recipient=info.hwndFocus;}
+                else {return Err(format!("Clavier : {} candidats Chromium ; ciblez une zone de jeu avec ²/F9 puis réessayez",candidates.len()));}
+            }
         }
         if IsWindow(recipient)==0 || GetAncestor(recipient,GA_ROOT)!=h {return Err("Clavier : destinataire invalide".into());}
         let mut class=[0u16;256];
