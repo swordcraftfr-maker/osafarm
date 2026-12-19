@@ -140,6 +140,7 @@ impl Session {
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
+                overlay::Command::RefreshCharacter=>{if selected && self.target.is_some_and(crate::input::game_active) && self.ocr_job.is_none(){self.refresh_character();}},
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
                 overlay::Command::KeyboardNo=>self.input.keyboard_action(self.target,false),
