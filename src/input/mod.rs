@@ -54,7 +54,7 @@ impl Diagnostic {
             ui.selectable_value(&mut self.action,Action::Double,"Double");
         });
         ui.horizontal(|ui| {ui.label("X client");ui.add(egui::DragValue::new(&mut self.x));ui.label("Y client");ui.add(egui::DragValue::new(&mut self.y));});
-        if self.method==Method::Physical {ui.checkbox(&mut self.vm,"Je confirme être dans une VM : la souris de cette session sera déplacée.");}
+        if self.method==Method::Physical {ui.checkbox(&mut self.vm,"J’autorise le déplacement temporaire de ma souris (VM non requise).");}
         ui.label("Armez le test, placez la souris dans le jeu, puis appuyez sur ² (ou F9).");
         if ui.add_enabled(target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm),egui::Button::new(if self.armed {"Désarmer"} else {"Armer le raccourci"})).clicked(){self.armed=!self.armed;}
         if self.armed {ui.label("Test armé : ² / F9");}
@@ -89,32 +89,43 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,
         let mut p=POINT{x,y};
         if ClientToScreen(h,&mut p)==0 {return Err("Conversion écran impossible".into());}
         if emergency(){return Err("Annulé par F8".into());}
+        if GetForegroundWindow()!=h {return Err("Cible non active au moment du test".into());}
+        let recipient=WindowFromPoint(p);
+        if recipient.is_null() || GetAncestor(recipient,GA_ROOT)!=h {return Err("Point masqué ou hors cible".into());}
+        let mut class=[0u16;256];
+        let len=GetClassNameW(recipient,class.as_mut_ptr(),256).max(0) as usize;
+        let detail=format!("HWND principal={:#x}, destinataire={:#x}, classe={}, actif=oui",h as usize,recipient as usize,String::from_utf16_lossy(&class[..len]));
         if method==Method::Physical {
+            let mut original:POINT=std::mem::zeroed();
+            if GetCursorPos(&mut original)==0 {return Err("Position initiale inconnue".into());}
             if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h {return Err("Fenêtre cible non active ou point masqué".into());}
             if SetCursorPos(p.x,p.y)==0 {return Err("Déplacement refusé".into());}
-            if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || emergency(){return Err("Cible modifiée".into());}
+            if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || emergency(){let _=SetCursorPos(original.x,original.y);return Err("Cible modifiée".into());}
             let (down,up)=if action==Action::Right {(MOUSEEVENTF_RIGHTDOWN,MOUSEEVENTF_RIGHTUP)}else{(MOUSEEVENTF_LEFTDOWN,MOUSEEVENTF_LEFTUP)};
             let mut events:Vec<INPUT>=Vec::new();
             for _ in 0..if action==Action::Double {2}else{1} {
                 for flags in [down,up] {let mut event:INPUT=std::mem::zeroed();event.r#type=INPUT_MOUSE;event.Anonymous.mi.dwFlags=flags;events.push(event);}
             }
             let n=SendInput(events.len() as u32,events.as_ptr(),std::mem::size_of::<INPUT>() as i32);
+            let mut current:POINT=std::mem::zeroed();
+            if GetCursorPos(&mut current)!=0 && current.x==p.x && current.y==p.y {let _=SetCursorPos(original.x,original.y);}
             if n!=events.len() as u32 {return Err(format!("SendInput : {n}/{} événements acceptés",events.len()));}
-            return Ok(format!("SendInput : {n}/{} événements acceptés",events.len()));
+            return Ok(format!("SendInput : {n}/{} événements acceptés ; {detail}",events.len()));
         }
-        let lp=((y as u32)<<16 | x as u32) as LPARAM;
+        if windows_sys::Win32::Graphics::Gdi::ScreenToClient(recipient,&mut p)==0 || p.x<0 || p.y<0 || p.x>32767 || p.y>32767 {return Err(format!("Coordonnées enfant invalides ; {detail}"));}
+        let lp=((p.y as u32)<<16 | p.x as u32) as LPARAM;
         let (down,up,key)=if action==Action::Right {(WM_RBUTTONDOWN,WM_RBUTTONUP,2)}else{(WM_LBUTTONDOWN,WM_LBUTTONUP,1)};
         let mut messages=vec![(WM_MOUSEMOVE,0),(down,key),(up,0)];
         if action==Action::Double {messages.extend([(WM_LBUTTONDBLCLK,1),(up,0)]);}
         for (msg,key) in messages {
             if method==Method::Post {
-                if PostMessageW(h,msg,key,lp)==0 {return Err(format!("PostMessage refusé : Win32 {}",GetLastError()));}
+                if PostMessageW(recipient,msg,key,lp)==0 {return Err(format!("PostMessage refusé : Win32 {} ; {detail}",GetLastError()));}
             } else {
                 let mut result=0usize;
-                if SendMessageTimeoutW(h,msg,key,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0 {return Err(format!("SendMessageTimeout : Win32 {}",GetLastError()));}
+                if SendMessageTimeoutW(recipient,msg,key,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0 {return Err(format!("SendMessageTimeout : Win32 {} ; {detail}",GetLastError()));}
             }
         }
-        Ok("Messages transmis ; réception effective non confirmée".into())
+        Ok(format!("Messages transmis ; réception effective non confirmée ; {detail}"))
     }
 }
 #[cfg(not(windows))]
