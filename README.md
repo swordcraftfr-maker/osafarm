@@ -162,3 +162,5 @@ Version 0.11.1 : compteur permanent dans le bandeau et interrupteur d’engageme
 Version 0.11.2 : reconnaissance expérimentale du placement par couleurs des cases et bouton vert, F1 unique après engagement OsaFarm et deux observations.
 
 Version 0.11.3 : autorisation d’engagement persistante pendant le combat ; OFF suspend les actions. Reprise après combat en attente d’un détecteur de fin fiable.
+
+Version 0.11.4 : validation clavier avant engagement ; aucun dialogue clavier pendant le combat verrouillé. F1 manuel si validation perdue.
