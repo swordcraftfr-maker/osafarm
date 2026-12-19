@@ -62,3 +62,6 @@ v0.5.4 fonctionnelle selon utilisateur, mode exact non précisé. Diagnostic cla
 
 ## Etat v0.5.6
 Diagnostic clavier sur descendant sous les coordonnées souris, WM_CHAR séparé, journal de classe et focus. Clavier arrière-plan non validé.
+
+## Etat v0.5.7
+Arrière-plan strict uniquement, SendMessage par défaut. Clavier non fonctionnel selon utilisateur ; privilégier les commandes graphiques. Compilation à vérifier.
