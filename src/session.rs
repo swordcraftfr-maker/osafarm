@@ -271,7 +271,7 @@ impl Session {
  }else{
  if self.map_loading{self.map_stable=self.map_stable.saturating_add(1);if self.map_stable>=4{self.map_loading=false;self.log_event("TRANSITION MAP_STABLE");}}
  let hud_turn=self.combat_pending&&!self.map_loading&&crate::farming::turn_visual_candidate(&image);
- let placement=!self.ready_sent&&!hud_turn&&crate::farming::placement_visible(&image);
+ let placement=!self.ready_sent&&crate::farming::placement_visible(&image);
  if self.combat_pending&&(placement||hud_turn) {self.spell_in_combat=true;}
  if self.combat_pending&&((placement&&self.placement_frames>=1)||(hud_turn&&!placement)) {self.engage_at=None;}
  if self.engage_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(12))&&!self.map_loading&&!placement&&!hud_turn {self.engage_at=None;self.combat_pending=false;self.ready_sent=false;self.ready_at=None;self.engage_armed=false;self.log_event("ENGAGEMENT TIMEOUT");self.farm_notice="Engagement non confirmé : réarmez après vérification".into();}
@@ -294,7 +294,7 @@ impl Session {
  if confirmed{self.victory_frames=1;self.result_clear=0;}
  if placement{self.victory_ocr=None;}
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat verrouillé | résultat : {}",if victory{"détecté"}else{"non détecté"});}
- if self.combat_pending && !self.map_loading && !self.result_seen && !visual && hud_turn { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
+ if self.combat_pending && !self.map_loading && !self.result_seen && !visual && hud_turn && (self.ready_sent || !placement) { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
  let turn_candidate=self.turn_visual_frames>=2;
  if turn_candidate!=self.turn_visual_active {self.turn_visual_active=turn_candidate;self.log_event(if turn_candidate {"TURN VISUAL CANDIDATE"} else {"TURN VISUAL LOST"});}
  if !turn_candidate || !self.engage_armed || !self.running() || self.input.emergency_pressed() {
@@ -334,7 +334,7 @@ impl Session {
  }
  }
  }else{self.victory_frames=0;if self.result_seen{if !visual||rejected{self.result_clear=self.result_clear.saturating_add(1);}}}
- if placement{self.placement_frames=self.placement_frames.saturating_add(1);if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.log_event("ACTION F1");self.farm_notice=match self.input.ready_combat(h){Ok(())=>{self.ready_sent=true;self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},Err(e)=>e};}else{self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
+ if placement{self.placement_frames=self.placement_frames.saturating_add(1);if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.log_event("ACTION F1");self.farm_notice=match self.input.ready_combat(h){Ok(())=>{self.ready_sent=true;self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},Err(e)=>{self.log_event(&format!("READY ERROR {e}"));e}};}else{self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
  if self.combat_black_seen&&!self.map_loading&&!placement&&!visual&&!candidates.is_empty(){self.return_frames=self.return_frames.saturating_add(1);}else{self.return_frames=0;}
  if self.combat_pending&&self.return_frames>=3{
  self.result_seen=true;self.result_clear=4;self.log_event("TRANSITION MAP_RETURN_FALLBACK");
