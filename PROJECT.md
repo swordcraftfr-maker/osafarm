@@ -187,3 +187,6 @@ Garde clavier/focus/session/OCR avant analyse farming, résultats en cours aband
 
 ## Etat v0.9.2
 HUD natif réorganisé ; état farming intégré au panneau et bouton contextuel. Moteur inchangé, observation uniquement.
+
+## Etat v0.9.3
+Migration graphique progressive : tiny-skia pour les cartes et boutons du HUD, GDI pour le texte et UpdateLayeredWindow pour la composition. Pas de migration GPU à ce stade.
