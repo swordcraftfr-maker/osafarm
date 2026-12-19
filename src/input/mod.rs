@@ -38,7 +38,6 @@ impl Diagnostic {
     // path still re-resolves the recipient and checks it strictly.
     pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,_)|root==h&&window_usable(h))}
     pub fn emergency_pressed(&self)->bool {emergency()}
-    pub fn open_keyboard_prompt(&mut self){if self.keyboard_valid.is_none(){self.keyboard_prompt=true;}}
     pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
         if !yes {if self.keyboard_confirm.take().is_some(){self.keyboard_prompt=true;}else{self.cancel();} self.notice=None;return;}
@@ -60,7 +59,7 @@ impl Diagnostic {
         if !selected || emergency() {self.armed=false;self.cancel();return;}
         if let Some((at,h,m,character,x,y))=self.key_pending {
             if target!=Some(h) {self.cancel();return;}
-            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m,character,x,y);if let Ok((_,w))=&result {if m==Method::Post && !character {self.keyboard_confirm=Some((h,*w));}}self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.map(|(line,_)|line).unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
+            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m,character,x,y);if let Ok((_,w))=&result {if m==Method::Post && !character {self.keyboard_valid=Some((h,*w));self.keyboard_confirm=None;self.log.push("Clavier validé automatiquement après le test I".into());}}self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.map(|(line,_)|line).unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
             return;
         }
         if pressed && self.armed && self.pending.is_none() && (self.method!=Method::Physical || self.vm) {
