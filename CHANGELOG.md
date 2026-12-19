@@ -314,3 +314,8 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 ## 0.12.4
 - Correction du décalage des données des sorts.
 - Quadrillage de vérification sur la barre originale.
+
+## Invocation automatique expérimentale (main, après 0.12.4)
+- Sélection par clic dans la barre calibrée en combat, masque des invocations, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms.
+- Détection du tour visuelle uniquement ; OCR du tour, confirmation de réussite, double calibration et passage automatique non implémentés.
+- Compilation et validation Windows non effectuées. Utilisation expérimentale uniquement.
