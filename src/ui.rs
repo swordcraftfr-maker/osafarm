@@ -27,12 +27,12 @@ pub fn metric(ui: &mut egui::Ui, label: &str, value: &str) {
 }
 
 pub fn session_button(ui: &mut egui::Ui, label: &str, icon: usize, enabled: bool, fill: egui::Color32) -> bool {
-    let width=ui.available_width();
-    let response=ui.add_enabled(enabled,egui::Button::new("").fill(fill).rounding(6.0).min_size(egui::vec2(width,34.0)));
+    let width=30.0;
+    let response=ui.add_enabled(enabled,egui::Button::new("").fill(fill).rounding(6.0).min_size(egui::vec2(width,28.0)));
     let p=ui.painter();
     let c=if enabled {egui::Color32::WHITE} else {egui::Color32::GRAY};
-    let center=response.rect.left_center()+egui::vec2(17.0,0.0);
-    let stroke=egui::Stroke::new(1.7,c);
+    let center=response.rect.center();
+    let stroke=egui::Stroke::new(1.7_f32,c);
     match icon {
         0 => {
             let points:Vec<_>=(0..=20).map(|i| { let a=0.4+i as f32*0.26; center+egui::vec2(a.cos()*6.0,a.sin()*6.0) }).collect();
@@ -44,6 +44,5 @@ pub fn session_button(ui: &mut egui::Ui, label: &str, icon: usize, enabled: bool
         2 => { for x in [-3.0,3.0] { p.rect_filled(egui::Rect::from_center_size(center+egui::vec2(x,0.0),egui::vec2(3.0,13.0)),1.0,c); } }
         _ => { p.rect_filled(egui::Rect::from_center_size(center,egui::vec2(12.0,12.0)),2.0,c); }
     }
-    p.text(response.rect.left_center()+egui::vec2(34.0,0.0),egui::Align2::LEFT_CENTER,label,egui::FontId::proportional(14.0),c);
-    response.clicked()
+    response.on_hover_text(label).clicked()
 }
