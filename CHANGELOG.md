@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Overlay : plus besoin de maintenir Ctrl. Le quadrillage de sorts reste affiché dès qu'il est connu, le bandeau et ses boutons ne s'effacent plus sous le curseur ; seul le panneau de validation s'efface au survol.
 - Validation clavier : plus de panneau ni de question — après le test I, un envoi réussi vaut validation ; le panneau ne s'ouvre plus tout seul. La fenêtre n'exige jamais Ctrl, il sert seulement à garder le bandeau affiché au survol.
 - Engagement : l'armer pendant un combat est accepté (il vaut pour le prochain) au lieu d'être refusé, ce qui bloquait PRÊT et invocation pour tout le combat ; les tentatives F1 repartent à chaque phase de placement.
 - Validation clavier : le panneau s'efface dès que la souris le survole, sauf la question de confirmation qui a besoin d'un clic.
