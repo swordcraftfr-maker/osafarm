@@ -85,3 +85,6 @@ Correction du layout hérité horizontal des cartes de raccourcis. Validation Wi
 
 ## Etat v0.6.3
 C ouvre les caractéristiques selon utilisateur. Prévoir ouverture par PostMessage, confirmation visuelle du panneau, lecture OCR calibrée et fermeture contrôlée. Non implémenté à ce stade.
+
+## Etat v0.6.4
+Régression clavier signalée. Recherche du HWND Chromium, coordonnées centrales si non initialisées, refus si ambigu. Hypothèse à vérifier sur Windows.
