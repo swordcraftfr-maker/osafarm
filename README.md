@@ -1,4 +1,4 @@
-# OsaFarm 0.4.2
+# OsaFarm 0.4.3
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -19,3 +19,5 @@ Chaque session possede sa fenetre, son worker de capture et son personnage en me
 Version 0.4.1 : cartes de session, creation explicite et confirmation de fermeture. Compilation a confirmer.
 
 Version 0.4.2 : commandes de capture cliquables sur le bandeau de la session selectionnee. Bandeau visible au survol. Compilation et clics Windows a verifier.
+
+Version 0.4.3 : etat et chronometre actif par session sur le bandeau. Pause conserve le temps, arret remet a zero. Validation Windows en attente.
