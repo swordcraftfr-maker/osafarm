@@ -142,3 +142,6 @@ Filtre chromatique privilégiant des canaux rouge et vert proches, pour distingu
 
 ## Etat v0.7.12
 Ancrage heuristique du bandeau par couleur, transition supérieure, texte clair et occupation interne ; dimensions déduites du ratio. Pas de reconnaissance textuelle ni de template matching à ce stade.
+
+## Etat v0.8.0
+OCR externe Tesseract, régions proportionnelles et validation chromatique des icônes. Lecture asynchrone, inconnues conservées comme Option. HUD latéral. Pas de validation OCR réelle, ni de délai maximum du processus externe.
