@@ -50,3 +50,6 @@ Notification de test sur overlay, diagnostic Win32 amélioré. Compilation Windo
 
 ## Etat v0.5.2
 Ciblage au curseur, raccourci armé à usage unique et cercle transparent pendant le délai. Validation Windows en attente.
+
+## Etat v0.5.3
+Routage vers HWND sous le point à l'émission, vérification du focus, SendInput autorisé hors VM avec consentement et restauration conditionnelle. Validation Windows en attente.
