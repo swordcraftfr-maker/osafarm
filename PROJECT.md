@@ -16,6 +16,9 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 6. Historique de progression, estimation XP/minute et risque incluant renforts.
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
+## Fiabilité des sessions (après 0.12.4)
+- Analyse des groupes : la décision d'envoyer Z repose sur la dernière observation explicite d'une carte hors combat ; une capture réussie n'est pas à elle seule une preuve. Sur une perte de cette preuve pendant le maintien, la demande est annulée sans relance.
+
 ## Regles
 Ne pas modifier le client, injecter de DLL, lire sa memoire ni intercepter le reseau. Ne pas promettre de clic arriere-plan universel. Ne jamais inventer un test reussi. Conserver Lancer.cmd, documenter les changements, ignorer donnees locales et secrets. Travailler uniquement sur swordcraftfr-maker/osafarm.
 

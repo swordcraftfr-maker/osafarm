@@ -14,6 +14,8 @@ Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouto
 
 Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d'un losange bleu aligné avec la grille, sur un sol clair non occupé avant sélection. Une interruption visible du losange ou un sol masqué annule cette case. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
 
+L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z. Si la carte n’est plus confirmée pendant le maintien, la demande s’arrête et Z n’est pas renvoyé automatiquement.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.

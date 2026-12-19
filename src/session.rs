@@ -235,6 +235,7 @@ fn reason_changed(previous:&mut Option<Option<BlockReason>>, next:Option<BlockRe
 
 pub struct Session {
     decision_capture:Option<Result<(),String>>,
+    decision_clear_map:bool,
     send_error:Option<String>,
     block_seen:Option<Option<BlockReason>>,
     pub monster_test:bool,
@@ -304,7 +305,7 @@ pub struct Session {
 impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, invocation_no_target:None,
-        decision_capture:None,send_error:None,block_seen:None,
+        decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
@@ -442,7 +443,7 @@ impl Session {
             else if !ready {Some("Analyse : clavier indisponible")}
             else if self.ocr_busy() {Some("Analyse : attente OCR personnage")}
             else if !self.running() {Some("Analyse : session en pause")}
-            else if !matches!(self.decision_capture,Some(Ok(()))) || self.map_loading || self.result_seen {
+            else if !self.decision_clear_map || !matches!(self.decision_capture,Some(Ok(()))) {
                 Some("Analyse : attente d’une carte vérifiée")
             } else {None};
         self.start_groups_capture(groups_block,crate::input::Diagnostic::show_groups);
@@ -553,12 +554,12 @@ impl Session {
             || self.farm_manual_at.is_some_and(|t|t.elapsed()<=period)) { return None; }
 
         self.farm_manual_at=Some(Instant::now());
-        let mut command_verified=false;
+        self.decision_clear_map=false;
         match capture(h) {
             Ok(image)=>{
                 self.decision_capture=Some(Ok(()));
                 let act=!commanded && !self.paused() && (!diagnostics || self.farm_manual);
-                command_verified=self.farm_frame(h,&image,shortcuts,act,&send);
+                self.decision_clear_map=self.farm_frame(h,&image,shortcuts,act,&send);
             }
             Err(e)=>{
                 self.farm_frame_unavailable();
@@ -568,7 +569,7 @@ impl Session {
         match command {
             DecisionCommand::None=>None,
             DecisionCommand::ToggleEngagement=>{
-                if self.engage_armed || (matches!(self.decision_capture,Some(Ok(()))) && (self.in_combat || command_verified)) {
+                if self.engage_armed || (matches!(self.decision_capture,Some(Ok(()))) && (self.in_combat || self.decision_clear_map)) {
                     self.toggle_engagement();
                 } else {self.farm_notice="Combat non vérifiable : armement ignoré".into();}
                 Some(self.farm_notice.clone())
@@ -641,7 +642,7 @@ impl Session {
         let grey=button.is_none() && cv::inactive_action_button(image);
         let placement_zone=button.is_none() && !grey && cv::placement_zone(image);
         let positive=button.is_some() || placement_zone;
-        let result=!positive && !grey && (self.in_combat || self.result_seen || self.engage_armed)
+        let result=!positive && !grey && (self.in_combat || self.result_seen || self.engage_armed || self.farm_requested)
             && farming::victory_visible(image);
         let victory=self.in_combat && self.confirm_victory(image,result);
         let was_in_combat=self.in_combat;
@@ -1209,6 +1210,23 @@ mod tests {
             assert_eq!(sent.get(),n.min(3));
         }
         assert!(s.farm_status().contains("trois tentatives"));
+    }
+
+    #[test]
+    fn group_request_requires_clear_map_even_without_combat_lock() {
+        use eframe::egui::{Color32,ColorImage};
+        let mut s=Session::new(1);
+        s.target=Some(1);
+        let profile=crate::shortcuts::Profile::default();
+        let grey=crate::combat_vision::tests::grey_action_frame();
+        let clear=ColorImage::new(grey.size,Color32::from_rgb(150,120,90));
+        let run=|s:&mut Session,frame:ColorImage|s.decision_tick(true,false,DecisionCommand::ConfirmEnd,
+            &profile,|_|Ok(frame),|_,_,_|panic!("action de combat inattendue"));
+        run(&mut s, clear);
+        assert!(s.decision_clear_map);
+        run(&mut s, grey);
+        assert!(matches!(s.decision_capture,Some(Ok(()))));
+        assert!(!s.decision_clear_map && !s.in_combat);
     }
 
     #[test]

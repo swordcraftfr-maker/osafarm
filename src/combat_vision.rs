@@ -419,13 +419,18 @@ pub(crate) mod tests {
         frame
     }
 
-    #[test]
-    fn grey_end_turn_is_not_a_green_action_button() {
+    pub(crate) fn grey_action_frame() -> ColorImage {
         let mut frame=action_frame(true);
         for pixel in &mut frame.pixels {
             if matches_rgb(*pixel,BUTTON_RGB) {*pixel=Color32::from_rgb(79,81,92);}
             else if *pixel==Color32::WHITE {*pixel=Color32::from_rgb(180,180,181);}
         }
+        frame
+    }
+
+    #[test]
+    fn grey_end_turn_is_not_a_green_action_button() {
+        let frame=grey_action_frame();
         assert!(inactive_action_button(&frame));
         assert!(action_button(&frame).is_none());
         assert!(!inactive_action_button(&ColorImage::new(frame.size,Color32::from_rgb(79,81,92))));
