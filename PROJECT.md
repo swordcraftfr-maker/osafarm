@@ -181,3 +181,6 @@ Diagnostic visuel indépendant de l'envoi C ; test complet via actualisation par
 
 ## Etat v0.9.0
 Détecteur expérimental de bandeaux, classement XP brute puis niveau. Pas de clic ni validation de combat ; calibration Windows requise.
+
+## Etat v0.9.1
+Garde clavier/focus/session/OCR avant analyse farming, résultats en cours abandonnés lors d'une suspension. Reprise de la demande par nouvel envoi Z. Pas de clic automatique. Validation Windows requise.
