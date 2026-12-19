@@ -175,35 +175,6 @@ pub fn loading_frame(image:&egui::ColorImage)->bool{
  total==0||dark*100>=total*90
 }
 
- 
-/// Observation only: a lime timer bar above a green end-turn button.
-pub fn turn_visual_candidate(image: &egui::ColorImage) -> bool {
-    let [w,h] = image.size;
-    if w < 200 || h < 150 || image.pixels.len() != w.saturating_mul(h) { return false; }
-    let lime = |c: egui::Color32| c.g() >= 175 && c.r() >= 100 && c.g() >= c.r().saturating_sub(25) && c.b() < 140;
-    let green = |c: egui::Color32| c.g() >= 95 && c.r() >= 45 && c.g() >= c.r().saturating_sub(30) && c.b() < 85;
-    for y in h/2..h.saturating_sub(35) {
-        let mut start = 0;
-        let mut run = 0;
-        for x in 0..w {
-            if lime(image.pixels[y*w+x]) {
-                if run == 0 { start = x; }
-                run += 1;
-                if run == 45 {
-                    let end = (start+140).min(w);
-                    let mut rows = 0;
-                    for yy in y+12..(y+95).min(h) {
-                        let count = (start..end).filter(|&xx| green(image.pixels[yy*w+xx])).count();
-                        if count >= 35 { rows += 1; }
-                    }
-                    if rows >= 12 { return true; }
-                }
-            } else { run = 0; }
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
  use super::*;
@@ -212,7 +183,7 @@ mod tests {
   let image=egui::ColorImage{size:[640,480],pixels:vec![]};
   assert!(loading_frame(&image));
   assert!(!placement_visible(&image));
-  assert!(!turn_visual_candidate(&image));
+  assert!(!crate::combat_vision::end_turn_visible(&image));
   assert!(!victory_visible(&image));
   assert!(victory_text(&image).is_err());
   assert!(monster_boxes(&image).is_empty());

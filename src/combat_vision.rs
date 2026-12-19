@@ -1,0 +1,395 @@
+//! Read-only recognition of the French combat UI in client coordinates.
+use eframe::egui::{Color32, ColorImage};
+
+const BUTTON_RGB: [(u8, u8); 3] = [(100, 221), (121, 237), (0, 68)];
+const BUTTON_WIDTH: (usize, usize) = (75, 360);
+const BUTTON_ASPECT: (f32, f32) = (3.0, 5.8);
+const BUTTON_FILL: f32 = 0.55;
+const INK_MIN: u8 = 210;
+const LABEL_WIDTH: (f32, f32) = (0.47, 0.78);
+const LABEL_HEIGHT: (f32, f32) = (0.15, 0.36);
+const LABEL_MAX_ERROR: f32 = 0.21;
+const LABEL_MIN_INK_RECALL: f32 = 0.62;
+// Normalized white ink of “FIN DE TOUR”, sampled from the reference crop.
+const LABEL: [&str; 7] = [
+    "####..#..#...#....####...#####....####...###..#...#..####.",
+    "......#..##..#....#...#..#..........#...#..#..#...#..#..#.",
+    ".#....#..###.#....#...#..#..........#...#..##.#...#..#..#.",
+    ".###..#..#.###....#...#..###........#...#...#.#...#..####.",
+    ".#....#..#..##....#...#..#..........#...#..##.##..#..#.##.",
+    ".#....#..#..##....##.##..##.........#...##.#...#.##..#.##.",
+    ".#....#..#...#....####...#####......#....##.....##...#..##",
+];
+
+const ZONE_BLUE_MIN: i16 = 130;
+const ZONE_RED_MAX: i16 = 110;
+const ZONE_BLUE_RED_GAP: i16 = 70;
+const ZONE_BLUE_GREEN_GAP: i16 = 50;
+const FLOOR_RGB: [(u8, u8); 3] = [(194, 237), (215, 252), (204, 244)];
+const FLOOR_GREEN_RED_GAP: (u8, u8) = (9, 28);
+const FLOOR_GREEN_BLUE_GAP: (u8, u8) = (4, 19);
+const TILE_WIDTH: (usize, usize) = (36, 225);
+const TILE_ASPECT: (f32, f32) = (1.8, 2.2);
+const TILE_MIN_FILL: f32 = 0.42;
+// Fractions of the painted diamond's width, inferred from the reference.
+const GRID_X: f32 = 62.0 / 110.0;
+const GRID_Y: f32 = 31.0 / 110.0;
+const GRID_TOLERANCE: f32 = 0.08;
+const TILE_SIZE_TOLERANCE: f32 = 0.16;
+// Ignore the antialiased rim; require every pixel in the inner diamond.
+const TILE_INTERIOR: f32 = 0.90;
+const FLOOR_INTERIOR: f32 = 0.98;
+
+#[derive(Clone, Copy)]
+struct Bounds {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+    area: usize,
+}
+
+impl Bounds {
+    fn at(x: usize, y: usize) -> Self {
+        Self {
+            left: x,
+            top: y,
+            right: x,
+            bottom: y,
+            area: 0,
+        }
+    }
+
+    fn add(&mut self, x: usize, y: usize) {
+        self.left = self.left.min(x);
+        self.right = self.right.max(x);
+        self.top = self.top.min(y);
+        self.bottom = self.bottom.max(y);
+        self.area += 1;
+    }
+
+    fn width(self) -> usize {
+        self.right - self.left + 1
+    }
+    fn height(self) -> usize {
+        self.bottom - self.top + 1
+    }
+    fn aspect(self) -> f32 {
+        self.width() as f32 / self.height() as f32
+    }
+    fn fill(self) -> f32 {
+        self.area as f32 / (self.width() * self.height()) as f32
+    }
+    fn center(self) -> (f32, f32) {
+        (
+            (self.left + self.right) as f32 / 2.0,
+            (self.top + self.bottom) as f32 / 2.0,
+        )
+    }
+}
+
+fn between<T: PartialOrd>(n: T, (lo, hi): (T, T)) -> bool {
+    lo <= n && n <= hi
+}
+
+fn valid(image: &ColorImage) -> bool {
+    let [w, h] = image.size;
+    w > 0 && h > 0 && w.checked_mul(h) == Some(image.pixels.len())
+}
+
+fn matches_rgb(c: Color32, rgb: [(u8, u8); 3]) -> bool {
+    between(c.r(), rgb[0]) && between(c.g(), rgb[1]) && between(c.b(), rgb[2])
+}
+
+fn components(
+    image: &ColorImage,
+    is_member: impl Fn(Color32) -> bool,
+) -> impl Iterator<Item = Bounds> {
+    let w = image.size[0];
+    let mut mask: Vec<_> = image.pixels.iter().copied().map(is_member).collect();
+    let mut stack = Vec::new();
+    (0..mask.len()).filter_map(move |seed| {
+        if !mask[seed] {
+            return None;
+        }
+        mask[seed] = false;
+        stack.push(seed);
+        let mut bounds = Bounds::at(seed % w, seed / w);
+        while let Some(i) = stack.pop() {
+            let x = i % w;
+            bounds.add(x, i / w);
+            for next in [
+                (x > 0).then(|| i - 1),
+                (x + 1 < w).then(|| i + 1),
+                (i >= w).then(|| i - w),
+                (i + w < mask.len()).then(|| i + w),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if mask[next] {
+                    mask[next] = false;
+                    stack.push(next);
+                }
+            }
+        }
+        Some(bounds)
+    })
+}
+
+fn ink(c: Color32) -> bool {
+    c.r().min(c.g()).min(c.b()) >= INK_MIN
+}
+
+fn has_end_turn_label(image: &ColorImage, button: Bounds) -> bool {
+    let stride = image.size[0];
+    let (w, h) = (button.width(), button.height());
+    let mut text = None::<Bounds>;
+    for y in button.top + h / 5..=button.bottom - h / 5 {
+        for x in button.left + w / 10..=button.right - w / 10 {
+            if ink(image.pixels[y * stride + x]) {
+                text.get_or_insert_with(|| Bounds::at(x, y)).add(x, y);
+            }
+        }
+    }
+    let Some(text) = text else {
+        return false;
+    };
+    if !between(text.width() as f32 / w as f32, LABEL_WIDTH)
+        || !between(text.height() as f32 / h as f32, LABEL_HEIGHT)
+    {
+        return false;
+    }
+    let (mut errors, mut expected_ink, mut shared_ink, mut total) = (0, 0, 0, 0);
+    for (row, pattern) in LABEL.iter().enumerate() {
+        let y = text.top + (2 * row + 1) * text.height() / (2 * LABEL.len());
+        for (col, byte) in pattern.bytes().enumerate() {
+            let x = text.left + (2 * col + 1) * text.width() / (2 * pattern.len());
+            let observed = ink(image.pixels[y * stride + x]);
+            let expected = byte == b'#';
+            errors += usize::from(observed != expected);
+            expected_ink += usize::from(expected);
+            shared_ink += usize::from(expected && observed);
+            total += 1;
+        }
+    }
+    errors as f32 <= total as f32 * LABEL_MAX_ERROR
+        && shared_ink as f32 >= expected_ink as f32 * LABEL_MIN_INK_RECALL
+}
+
+/// A timer bar, a similarly colored button and the HUD are not turn signals.
+pub fn end_turn_visible(image: &ColorImage) -> bool {
+    valid(image)
+        && components(image, |c| c.g() >= c.r() && matches_rgb(c, BUTTON_RGB)).any(|button| {
+            between(button.width(), BUTTON_WIDTH)
+                && between(button.aspect(), BUTTON_ASPECT)
+                && button.fill() >= BUTTON_FILL
+                && has_end_turn_label(image, button)
+        })
+}
+
+fn blue(c: Color32) -> bool {
+    let (r, g, b) = (i16::from(c.r()), i16::from(c.g()), i16::from(c.b()));
+    b > ZONE_BLUE_MIN
+        && r < ZONE_RED_MAX
+        && b - r > ZONE_BLUE_RED_GAP
+        && b - g > ZONE_BLUE_GREEN_GAP
+}
+
+fn floor(c: Color32) -> bool {
+    matches_rgb(c, FLOOR_RGB)
+        && between(c.g().saturating_sub(c.r()), FLOOR_GREEN_RED_GAP)
+        && between(c.g().saturating_sub(c.b()), FLOOR_GREEN_BLUE_GAP)
+}
+
+fn grid_neighbors(a: Bounds, b: Bounds) -> bool {
+    let w = a.width() as f32;
+    let (x, y) = a.center();
+    let (bx, by) = b.center();
+    let dx = (bx - x).abs() / w;
+    let dy = (by - y).abs() / w;
+    (b.width() as f32 / w - 1.0).abs() <= TILE_SIZE_TOLERANCE
+        && [(GRID_X, GRID_Y), (2.0 * GRID_X, 0.0), (0.0, 2.0 * GRID_Y)]
+            .into_iter()
+            .any(|(gx, gy)| (dx - gx).abs() <= GRID_TOLERANCE && (dy - gy).abs() <= GRID_TOLERANCE)
+}
+
+fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> bool {
+    let [w, h] = after.size;
+    if tile.left == 0 || tile.top == 0 || tile.right + 1 == w || tile.bottom + 1 == h {
+        return false;
+    }
+    let (cx, cy) = tile.center();
+    let (rx, ry) = (
+        (tile.width() - 1) as f32 / 2.0,
+        (tile.height() - 1) as f32 / 2.0,
+    );
+    for y in tile.top..=tile.bottom {
+        for x in tile.left..=tile.right {
+            let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
+            let p = y * w + x;
+            if (radius <= FLOOR_INTERIOR && !floor(before.pixels[p]))
+                || (radius <= TILE_INTERIOR && !blue(after.pixels[p]))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FLOOR: Color32 = Color32::from_rgb(220, 239, 228);
+    const BLUE: Color32 = Color32::from_rgb(66, 85, 162);
+    const STONE: Color32 = Color32::from_rgb(147, 136, 110);
+
+    fn paint(image: &mut ColorImage, (x0, y0, x1, y1): (usize, usize, usize, usize), c: Color32) {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                image.pixels[y * image.size[0] + x] = c;
+            }
+        }
+    }
+
+    fn stretch(source: &ColorImage, factor: usize) -> ColorImage {
+        let [w, h] = source.size;
+        let mut out = ColorImage::new([w * factor, h * factor], Color32::BLACK);
+        for y in 0..h * factor {
+            for x in 0..w * factor {
+                out.pixels[y * w * factor + x] = source.pixels[(y / factor) * w + x / factor];
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn recognizes_label_without_timer_and_rejects_color_only() {
+        let mut frame = ColorImage::new([240, 120], Color32::BLACK);
+        let (left, top) = (24, 42);
+        let rect = (left, top, left + 176, top + 44);
+        let lime = Color32::from_rgb(147, 171, 12);
+        for color in [
+            lime,
+            Color32::from_rgb(72, 217, 176),
+            Color32::from_rgb(245, 190, 90),
+        ] {
+            paint(&mut frame, rect, color);
+            assert!(!end_turn_visible(&frame));
+        }
+        paint(&mut frame, rect, lime);
+        for (y, row) in LABEL.iter().enumerate() {
+            for (x, byte) in row.bytes().enumerate() {
+                if byte == b'#' {
+                    let (x, y) = (54 + 2 * x, 57 + 2 * y);
+                    paint(&mut frame, (x, y, x + 2, y + 2), Color32::WHITE);
+                }
+            }
+        }
+        assert!(end_turn_visible(&frame));
+        assert!(end_turn_visible(&stretch(&frame, 2)));
+        paint(&mut frame, (54, 57, 170, 71), Color32::WHITE);
+        assert!(!end_turn_visible(&frame));
+    }
+
+    fn diamond(image: &mut ColorImage, (cx, cy): (i32, i32), rx: i32, c: Color32) {
+        let ry = rx / 2;
+        for y in cy - ry..=cy + ry {
+            for x in cx - rx..=cx + rx {
+                if (x - cx).abs() * ry + (y - cy).abs() * rx <= rx * ry {
+                    image.pixels[y as usize * image.size[0] + x as usize] = c;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn finds_tile_center_at_two_scales_not_blue_noise() {
+        for scale in [1, 2] {
+            let before = ColorImage::new([240 * scale as usize, 180 * scale as usize], FLOOR);
+            let mut after = before.clone();
+            paint(&mut after, (12, 6, 70, 27), BLUE); // Blue rectangle is not a tile.
+            let center = (120 * scale, 90 * scale);
+            diamond(&mut after, center, 27 * scale, BLUE);
+            diamond(&mut after, (151 * scale, 106 * scale), 27 * scale, BLUE);
+            assert_eq!(summon_target(&before, &after), Some(center));
+            assert_eq!(summon_target(&after, &after), None);
+        }
+    }
+
+    #[test]
+    fn skips_creature_partial_obstacle_and_fully_blocked_tile() {
+        let mut before = ColorImage::new([300, 200], FLOOR);
+        let mut after = before.clone();
+        // The closest tile is occupied by the creature before the preview paints it.
+        paint(
+            &mut before,
+            (143, 93, 157, 105),
+            Color32::from_rgb(36, 107, 110),
+        );
+        // This obstacle overlaps the left tile, off-center. Another covers a full tile.
+        paint(&mut before, (108, 79, 114, 87), STONE);
+        diamond(&mut before, (150, 69), 27, STONE);
+        for center in [(150, 100), (119, 84), (150, 69), (181, 84)] {
+            diamond(&mut after, center, 27, BLUE);
+        }
+        assert_eq!(summon_target(&before, &after), Some((181, 84)));
+        // An obstacle which appears only in the preview still cuts the diamond.
+        paint(&mut after, (186, 81, 192, 89), STONE);
+        assert_eq!(summon_target(&before, &after), None);
+    }
+
+    #[test]
+    fn refuses_single_unconfirmed_diamond_and_inconsistent_images() {
+        let before = ColorImage::new([240, 180], FLOOR);
+        let mut after = before.clone();
+        diamond(&mut after, (120, 90), 27, BLUE);
+        assert_eq!(summon_target(&before, &after), None);
+        let truncated = ColorImage {
+            size: before.size,
+            pixels: vec![FLOOR],
+        };
+        assert_eq!(summon_target(&truncated, &after), None);
+        assert_eq!(
+            summon_target(&before, &ColorImage::new([240, 179], BLUE)),
+            None
+        );
+    }
+}
+
+/// Return the center of a newly painted, unobstructed diamond with grid evidence.
+/// Compare against the floor *before* selection, so blue cannot hide occupation.
+pub fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i32)> {
+    if before.size != after.size || !valid(before) || !valid(after) {
+        return None;
+    }
+    let tiles: Vec<_> = components(after, blue)
+        .filter(|tile| {
+            between(tile.width(), TILE_WIDTH)
+                && between(tile.aspect(), TILE_ASPECT)
+                && tile.fill() >= TILE_MIN_FILL
+        })
+        .collect();
+    let [w, h] = after.size;
+    tiles
+        .iter()
+        .copied()
+        .filter(|&tile| {
+            tiles
+                .iter()
+                .copied()
+                .any(|other| grid_neighbors(tile, other))
+        })
+        .filter(|&tile| free_diamond(before, after, tile))
+        .map(|tile| {
+            let (x, y) = tile.center();
+            (x.round() as i32, y.round() as i32)
+        })
+        .min_by_key(|&(x, y)| {
+            let dx = i64::from(x) - w as i64 / 2;
+            let dy = i64::from(y) - h as i64 / 2;
+            (dx * dx + dy * dy, y, x)
+        })
+}

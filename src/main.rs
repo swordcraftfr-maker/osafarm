@@ -1,4 +1,5 @@
 mod farming;
+mod combat_vision;
 mod character_ocr;
 mod vision;
 mod ui;
