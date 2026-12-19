@@ -223,3 +223,6 @@ Diagnostic manuel continu au premier plan, dialogue clavier masqué pendant le t
 
 ## Etat v0.10.4
 Détection de rectangles complets, rapport hauteur/largeur 0,55 à 4, remplissage minimal 55 %. Validation Windows requise.
+
+## Etat v0.10.5
+Conservation des candidats géométriques et affichage des propositions XP individuelles. Classement indicatif, aucune action automatique.
