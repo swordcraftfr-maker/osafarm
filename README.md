@@ -94,3 +94,5 @@ Version 0.7.9 : priorité spatiale au candidat suivi, raffinement local par cont
 Version 0.7.10 : fréquence cible du suivi adaptée au mode du moniteur du jeu, repli 60 Hz. Validation Windows requise.
 
 Version 0.7.11 : filtre chromatique bleu-violet calibré sur deux captures et fermeture morphologique locale. Validation Windows requise.
+
+Version 0.7.12 : recherche prioritaire du bandeau de titre et validation de la surface interne, avec ancien détecteur en secours. Validation Windows requise.
