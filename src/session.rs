@@ -638,9 +638,9 @@ impl Session {
             self.map_stable+=1;
             self.map_loading=self.map_stable<4;
         }
-        let placement_zone=button.is_none() && cv::placement_zone(image);
+        let grey=button.is_none() && cv::inactive_action_button(image);
+        let placement_zone=button.is_none() && !grey && cv::placement_zone(image);
         let positive=button.is_some() || placement_zone;
-        let grey=!positive && cv::inactive_action_button(image);
         let result=!positive && !grey && (self.in_combat || self.result_seen || self.engage_armed)
             && farming::victory_visible(image);
         let victory=self.in_combat && self.confirm_victory(image,result);
@@ -751,6 +751,19 @@ impl Session {
     fn combat_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile,
                     label:Option<ActionLabel>, placement_zone:bool, act:bool,
                     send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
+        // After a spell has been attempted, a grid without HUD may be its
+        // preview, not deployment: do not send F1 or select a new spell here.
+        if label.is_none() && placement_zone && self.invocation_attempted != 0 {
+            self.placement_frames=0;
+            if act && self.engage_armed && self.turn_visual_active && self.invocation_pending.is_some() {
+                self.resolve_invocation(h,image,send);
+            }
+            if self.invocation_pending.is_none() {
+                self.turn_visual_frames=0;
+                self.turn_visual_active=false;
+            }
+            return;
+        }
         let placement=label==Some(ActionLabel::Ready) || placement_zone;
         let stable_placement=self.observe_placement(placement);
         let stable_turn=self.observe_action_button(label==Some(ActionLabel::EndTurn) && !placement);
@@ -781,22 +794,8 @@ impl Session {
             return;
         }
         if !stable_turn || self.end_turn_sent || self.invocation_wait.is_some_and(|at|Instant::now()<at) {return;}
-        if let Some((at,slot,before))=self.invocation_pending.take() {
-            if at.elapsed()<Duration::from_millis(800) {self.invocation_pending=Some((at,slot,before));}
-            else {
-                if let Some((x,y))=crate::combat_vision::summon_target(&before,image) {
-                    let result=send(&self.input,h,CombatInput::Click(x,y));
-                    let result=self.record_send(result);
-                    self.log_event(&format!("INVOCATION TARGET slot={} x={} y={} sent={}",slot+1,x,y,result.is_ok()));
-                    self.invocation_wait=Some(Instant::now()+Duration::from_millis(1500));
-                } else {
-                    self.invocation_no_target=Some(slot);
-                    self.farm_notice=format!("Invocation {} : aucune case bleue valide",slot+1);
-                    self.log_event(&format!("INVOCATION NO TARGET slot={}",slot+1));
-                    // The next configured slot can be tried on the next capture.
-                    return;
-                }
-            }
+        if self.invocation_pending.is_some() {
+            self.resolve_invocation(h,image,send);
         } else if let Some(slot)=(0..24usize).find(|i|self.invocation_mask & !self.invocation_attempted & (1u32<<*i)!=0) {
             self.invocation_attempted|=1u32<<slot;
             let result=send(&self.input,h,CombatInput::Key(shortcuts.spell_key(slot)));
@@ -810,6 +809,27 @@ impl Session {
             self.farm_notice=match self.record_send(result) {
             Ok(())=>"Fin de tour transmise".into(),Err(_)=>"Fin de tour non transmise".into(),
             };
+        }
+    }
+
+    fn resolve_invocation(&mut self, h:isize, image:&eframe::egui::ColorImage,
+                          send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
+        let Some((at,slot,before))=self.invocation_pending.take() else {return;};
+        if at.elapsed()<Duration::from_millis(800) {
+            self.invocation_pending=Some((at,slot,before));
+            return;
+        }
+        if let Some((x,y))=crate::combat_vision::summon_target(&before,image,|report| {
+            self.log_event(&format!("INVOCATION SCAN slot={} {report}",slot+1));
+        }) {
+            let result=send(&self.input,h,CombatInput::Click(x,y));
+            let result=self.record_send(result);
+            self.log_event(&format!("INVOCATION TARGET slot={} x={} y={} sent={}",slot+1,x,y,result.is_ok()));
+            self.invocation_wait=Some(Instant::now()+Duration::from_millis(1500));
+        } else {
+            self.invocation_no_target=Some(slot);
+            self.farm_notice=format!("Invocation {} : aucune case bleue valide",slot+1);
+            self.log_event(&format!("INVOCATION NO TARGET slot={}",slot+1));
         }
     }
     fn observe_placement(&mut self, placement: bool) -> bool {
@@ -1129,6 +1149,37 @@ mod tests {
         tick(&mut s,ActionLabel::EndTurn);
         tick(&mut s,ActionLabel::EndTurn);
         assert_eq!(*sent.borrow(),[profile.spell_key(0),profile.spell_key(1),profile.spell_key(0)]);
+    }
+
+    #[test]
+    fn pending_invocation_can_finish_on_blue_grid_without_button_or_f1() {
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        s.invocation_mask=3;
+        let profile=crate::shortcuts::Profile::default();
+        let (before,after,free)=crate::combat_vision::tests::blue_only_frames();
+        let sent=std::cell::Cell::new(0);
+        let send=|_:&crate::input::Diagnostic,_:isize,input:CombatInput<'_>| {
+            match (sent.get(),input) {
+                (0,CombatInput::Key(key))=>assert_eq!(key,profile.spell_key(0)),
+                (1,CombatInput::Click(x,y))=>assert!(free.contains(&(x,y))),
+                _=>panic!("action inattendue sur le quadrillage d’invocation"),
+            }
+            sent.set(sent.get()+1);
+            Ok(())
+        };
+        assert!(s.observe_combat(true,false,true,false));
+        for _ in 0..2 {
+            s.combat_frame(1,&before,&profile,Some(ActionLabel::EndTurn),false,true,&send);
+        }
+        assert_eq!(sent.get(),1);
+        s.invocation_pending.as_mut().unwrap().0=Instant::now()-Duration::from_secs(1);
+        for _ in 0..3 {
+            s.farm_frame(1,&after,&profile,true,&send);
+        }
+        assert_eq!(sent.get(),2);
+        assert!(s.invocation_pending.is_none() && s.invocation_wait.is_some());
+        assert_eq!(s.ready_attempts,0);
     }
 
     #[test]

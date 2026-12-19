@@ -1,6 +1,7 @@
 //! Read-only recognition of the French combat UI in client coordinates.
 use crate::capture_geometry as geo;
 use eframe::egui::{Color32, ColorImage};
+use std::fmt::Write as _;
 
 const BUTTON_RGB: [(u8, u8); 3] = [(100, 221), (121, 237), (0, 68)];
 // The reference crop is 44 px high on a 720 px client (6.1 %). Measured on a
@@ -212,28 +213,43 @@ pub fn inactive_action_button(image: &ColorImage) -> bool {
             && has_end_turn_label(image, button, 160))
 }
 
-/// Placement without a readable HUD: require opposing tiles on the same grid.
+/// Without the HUD, require opposing tiles or a coherent blue grid. A single
+/// blue mark or a straight strip of blue diamonds is not enough on its own.
 pub fn placement_zone(image: &ColorImage) -> bool {
     if !valid(image) {
         return false;
     }
-    let [w, h] = image.size;
+    let [_, h] = image.size;
     let tiles = |color: fn(Color32) -> bool| {
         components(image, color).filter(move |tile| {
             let (_, y) = tile.center();
             y >= h as f32 / 12.0 && y <= h as f32 * 0.82
-                && tile.width() as f32 >= w as f32 * 0.025
-                && between(tile.aspect(), TILE_ASPECT)
-                && tile.fill() >= TILE_MIN_FILL && tile.fill() <= 0.65
+                && tile_rejection(image.size, *tile).is_none()
         })
     };
     let orange: Vec<_> = tiles(|c| {
         c.r() > 200 && (66..165).contains(&c.g()) && c.b() < 85 && c.r() - c.g() > 65
     }).collect();
-    !orange.is_empty() && tiles(|c| {
-        c.b() > 145 && c.g() >= 85 && c.b().saturating_sub(c.r()) > 85
-            && c.b().saturating_sub(c.g()) > 25
-    }).any(|blue| orange.iter().any(|&tile| grid_neighbors_on_scale(1.0, blue, tile)))
+    let blue_tiles: Vec<_> = tiles(blue).collect();
+    blue_tiles.iter().copied().any(|a| {
+        orange.iter().copied().any(|b| grid_neighbors(image.size, a, b))
+            || grid_scales(image.size, a).any(|scale| {
+                // One direct diagonal neighbor on each grid axis. Compare the
+                // signs of the offsets to distinguish the two axes.
+                let (ax, ay) = a.center();
+                let mut axes = [false; 2];
+                for b in blue_tiles.iter().copied().filter(|&b| {
+                    grid_offset_matches(scale, a, b, (GRID_X, GRID_Y))
+                }) {
+                    let (bx, by) = b.center();
+                    axes[usize::from((bx > ax) == (by > ay))] = true;
+                    if axes == [true, true] {
+                        return true;
+                    }
+                }
+                false
+            })
+    })
 }
 
 impl ActionButton {
@@ -292,26 +308,49 @@ fn floor(c: Color32) -> bool {
         && between(c.g().saturating_sub(c.b()), FLOOR_GREEN_BLUE_GAP)
 }
 
-fn grid_neighbors([cw, ch]: [usize; 2], a: Bounds, b: Bounds) -> bool {
-    grid_neighbors_on_scale((geo::reference_y(ch, 1) / geo::reference_x(cw, 1)) as f32, a, b)
+fn grid_scales([w, h]: [usize; 2], tile: Bounds) -> impl Iterator<Item = f32> {
+    // Client aspect ratio is not a proxy for tile aspect: most screenshots
+    // preserve the grid's proportions, but some older captures were stretched.
+    [1.0, (geo::reference_y(h, 1) / geo::reference_x(w, 1)) as f32]
+        .into_iter()
+        .filter(move |&scale| between(tile.aspect() / scale, TILE_ASPECT))
 }
 
-fn grid_neighbors_on_scale(y_scale: f32, a: Bounds, b: Bounds) -> bool {
+fn tile_rejection(size: [usize; 2], tile: Bounds) -> Option<&'static str> {
+    if !geo::in_width_range(size[0], tile.width(), geo::TILE_W) {
+        Some("width_out_of_range")
+    } else if grid_scales(size, tile).next().is_none() {
+        Some("aspect")
+    } else if !between(tile.fill(), (TILE_MIN_FILL, 0.65)) {
+        Some("fill")
+    } else {
+        None
+    }
+}
+
+fn grid_neighbors(size: [usize; 2], a: Bounds, b: Bounds) -> bool {
+    grid_scales(size, a).any(|scale| {
+        [(GRID_X, GRID_Y), (2.0 * GRID_X, 0.0), (0.0, 2.0 * GRID_Y)]
+            .into_iter()
+            .any(|offset| grid_offset_matches(scale, a, b, offset))
+    })
+}
+
+fn grid_offset_matches(y_scale: f32, a: Bounds, b: Bounds, (gx, gy): (f32, f32)) -> bool {
     let w = a.width() as f32;
     let (x, y) = a.center();
     let (bx, by) = b.center();
     let dx = (bx - x).abs() / w;
     let dy = (by - y).abs() / w * y_scale;
     (b.width() as f32 / w - 1.0).abs() <= TILE_SIZE_TOLERANCE
-        && [(GRID_X, GRID_Y), (2.0 * GRID_X, 0.0), (0.0, 2.0 * GRID_Y)]
-            .into_iter()
-            .any(|(gx, gy)| (dx - gx).abs() <= GRID_TOLERANCE && (dy - gy).abs() <= GRID_TOLERANCE)
+        && (dx - gx).abs() <= GRID_TOLERANCE
+        && (dy - gy).abs() <= GRID_TOLERANCE
 }
 
-fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> bool {
+fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result<(), &'static str> {
     let [w, h] = after.size;
     if tile.left == 0 || tile.top == 0 || tile.right + 1 == w || tile.bottom + 1 == h {
-        return false;
+        return Err("edge");
     }
     let (cx, cy) = tile.center();
     let (rx, ry) = (
@@ -322,19 +361,24 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> bool {
         for x in tile.left..=tile.right {
             let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
             let p = y * w + x;
-            if (radius <= FLOOR_INTERIOR && !floor(before.pixels[p]))
-                || (radius <= TILE_INTERIOR && !blue(after.pixels[p]))
-            {
-                return false;
+            if radius <= FLOOR_INTERIOR && !floor(before.pixels[p]) {
+                return Err("before_not_floor");
+            }
+            if radius <= TILE_INTERIOR && !blue(after.pixels[p]) {
+                return Err("after_not_blue");
             }
         }
     }
-    true
+    Ok(())
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i32)> {
+        super::summon_target(before, after, |_| {})
+    }
 
     const FLOOR: Color32 = Color32::from_rgb(220, 239, 228);
     const BLUE: Color32 = Color32::from_rgb(66, 85, 162);
@@ -388,7 +432,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn placement_without_button_requires_opposing_tiles_aligned_to_the_grid() {
+    fn opposing_placement_tiles_must_be_aligned_to_the_grid() {
         let mut frame=ColorImage::new([1280,720],STONE);
         diamond(&mut frame,(500,300),55,27,BLUE);
         assert!(!placement_zone(&frame));
@@ -508,6 +552,55 @@ pub(crate) mod tests {
         assert_eq!(summon_target(&before,&after), Some((720,560)));
     }
 
+    pub(crate) fn blue_only_frames() -> (ColorImage, ColorImage, [(i32, i32); 11]) {
+        let occupied = (369, 249);
+        let free = [(284, 204), (369, 204), (454, 204), (326, 227), (411, 227),
+            (284, 249), (454, 249), (326, 272), (411, 272), (284, 294), (369, 294)];
+        let colors = [Color32::from_rgb(54, 72, 156), Color32::from_rgb(60, 78, 156),
+            Color32::from_rgb(66, 84, 162), Color32::from_rgb(72, 90, 162)];
+        let mut before = ColorImage::new([721, 499], FLOOR);
+        paint(&mut before, (361, 239, 378, 258), Color32::from_rgb(28, 144, 146));
+        let mut after = before.clone();
+        for (i, center) in free.into_iter().chain([occupied]).enumerate() {
+            // Leave a small gutter between the staggered rows, like the capture.
+            diamond(&mut after, center, 40, 20, colors[i % colors.len()]);
+        }
+        (before, after, free)
+    }
+
+    #[test]
+    fn blue_only_grid_with_occupied_center_finds_a_free_tile_without_button() {
+        let (before, after, free) = blue_only_frames();
+        assert!(action_button(&after).is_none());
+        let mut logs = Vec::new();
+        let target = super::summon_target(&before, &after, |report| logs.push(report.to_owned()));
+        assert!(free.contains(&target.expect("case libre adjacente")));
+        assert!(placement_zone(&after));
+        assert_eq!(logs.len(), 1);
+        assert!(logs[0].starts_with("components=12 "));
+        assert!(logs[0].contains("free_diamond=false:before_not_floor"));
+        assert_eq!(logs[0].matches(" eligible]").count(), 11);
+    }
+
+    #[test]
+    fn rejects_clipped_or_isolated_tiles_and_logs_each_filter() {
+        let before = ColorImage::new([721, 499], FLOOR);
+        let mut after = before.clone();
+        diamond(&mut after, (40, 206), 40, 20, BLUE); // touches the edge
+        diamond(&mut after, (85, 229), 40, 20, BLUE); // valid neighbor
+        diamond(&mut after, (500, 205), 40, 20, BLUE); // isolated
+        paint(&mut after, (400, 300, 402, 302), BLUE); // width
+        paint(&mut after, (440, 300, 475, 335), BLUE); // aspect
+        paint(&mut after, (510, 300, 590, 340), BLUE); // fill
+        let mut log = String::new();
+        assert_eq!(super::summon_target(&before, &after, |s| log = s.to_owned()), Some((85, 229)));
+        assert!(log.starts_with("components=6 "));
+        for reason in ["width_out_of_range", " aspect]", " fill]", "no_neighbor", "free_diamond=false:edge"] {
+            assert!(log.contains(reason), "missing {reason}: {log}");
+        }
+        assert!(!placement_zone(&after));
+    }
+
     #[test]
     fn skips_creature_partial_obstacle_and_fully_blocked_tile() {
         let mut before = ColorImage::new([1280, 720], FLOOR);
@@ -550,36 +643,48 @@ pub(crate) mod tests {
 
 /// Return the center of a newly painted, unobstructed diamond with grid evidence.
 /// Compare against the floor *before* selection, so blue cannot hide occupation.
-pub fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i32)> {
+pub fn summon_target(
+    before: &ColorImage,
+    after: &ColorImage,
+    log: impl FnOnce(&str),
+) -> Option<(i32, i32)> {
     if before.size != after.size || !valid(before) || !valid(after) {
+        log(&format!("components=0 invalid_frames before={:?} after={:?}", before.size, after.size));
         return None;
     }
     let [w, h] = after.size;
-    let aspect_scale = (geo::reference_x(w, 1) / geo::reference_y(h, 1)) as f32;
-    let tiles: Vec<_> = components(after, blue)
-        .filter(|tile| {
-            geo::in_width_range(w, tile.width(), geo::TILE_W)
-                && (between(tile.aspect(), TILE_ASPECT) || between(tile.aspect() * aspect_scale, TILE_ASPECT))
-                && tile.fill() >= TILE_MIN_FILL
-        })
+    let components: Vec<_> = components(after, blue)
+        .map(|tile| (tile, tile_rejection(after.size, tile)))
         .collect();
-    tiles
-        .iter()
-        .copied()
-        .filter(|&tile| {
-            tiles
-                .iter()
-                .copied()
-                .any(|other| {
-                    (between(tile.aspect(), TILE_ASPECT) && grid_neighbors_on_scale(1.0, tile, other))
-                        || (between(tile.aspect() * aspect_scale, TILE_ASPECT)
-                            && grid_neighbors([w, h], tile, other))
-                })
-        })
-        .filter(|&tile| free_diamond(before, after, tile))
-        .map(|tile| {
-            let (x, y) = tile.center();
-            (x.round() as i32, y.round() as i32)
-        })
-        .min_by_key(|&(x, y)| (geo::center_distance_key([w,h],x as usize,y as usize), y, x))
+    // A painted but occupied tile is still grid evidence. Check occupancy
+    // only after finding neighbors, and only on the candidate to click.
+    let tiles: Vec<_> = components.iter().filter_map(|&(t, r)| r.is_none().then_some(t)).collect();
+    let mut report = format!("components={} frame={w}x{h}", components.len());
+    let mut best = None;
+    let rank = |(x, y): (i32, i32)| (geo::center_distance_key([w, h], x as usize, y as usize), y, x);
+    for (tile, rejection) in components {
+        let (x, y) = tile.center();
+        let center = (x.round() as i32, y.round() as i32);
+        let (reason, detail) = if let Some(reason) = rejection {
+            (reason, "")
+        } else if !tiles.iter().any(|&other| grid_neighbors(after.size, tile, other)) {
+            ("no_neighbor", "")
+        } else if let Err(detail) = free_diamond(before, after, tile) {
+            ("free_diamond=false", detail)
+        } else {
+            if best.is_none_or(|previous| rank(center) < rank(previous)) {
+                best = Some(center);
+            }
+            ("eligible", "")
+        };
+        let _ = write!(report, " [{:.1},{:.1} {}x{} aspect={:.2} fill={:.2} {reason}",
+            x, y, tile.width(), tile.height(), tile.aspect(), tile.fill());
+        if !detail.is_empty() {
+            let _ = write!(report, ":{detail}");
+        }
+        report.push(']');
+    }
+    let _ = write!(report, " selected={best:?}");
+    log(&report);
+    best
 }
