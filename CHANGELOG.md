@@ -161,3 +161,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.9
 - Amélioration du suivi spatial, raffinement local des bordures et tolérance aux pertes brèves.
+
+## 0.7.10
+- Cadence cible du suivi adaptée à la fréquence du moniteur.
