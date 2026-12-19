@@ -218,7 +218,7 @@ impl Session {
                 if let Some(h)=self.target{
                     match vision::capture(Some(h)){
                         Ok(image)=>{
- let victory=crate::farming::victory_visible(&image);
+ let victory=self.combat_pending&&crate::farming::victory_visible(&image);
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat verrouillé | résultat : {}",if victory{"détecté"}else{"non détecté"});}
  if victory {
  self.victory_frames=self.victory_frames.saturating_add(1);self.result_clear=0;
@@ -234,13 +234,14 @@ impl Session {
  if self.result_seen&&self.result_clear>=3&&!placement&&!victory{self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.farm_notice="Résultat fermé : reprise de la recherche".into();}
                             if self.engage_armed&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
                             if self.engage_armed&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&self.input.keyboard_ready(h)&&self.input.keyboard_panel().is_none(){
-                                if let Some(g)=candidates.first(){self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.ready_sent=false;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
+                                self.farm_notice=format!("Recherche : {} candidats",candidates.len());if let Some(g)=candidates.first(){self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.ready_sent=false;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
                             }
-                        },Err(_)=>self.monster_count=None
+                        },Err(e)=>{self.monster_count=None;self.farm_notice=format!("Capture : {e}");}
                     }
                 }
             }
         }
+        if self.engage_armed&&!self.combat_pending{if inactive{self.farm_notice="Attente : jeu inactif".into();}else if !self.running(){self.farm_notice="Attente : session en pause".into();}else if self.farm_manual||self.farm_requested||self.ocr_busy()||self.panel_test{self.farm_notice="Attente : diagnostic actif".into();}else if self.placement_frames>0{self.farm_notice="Attente : placement détecté".into();}}
         let ready=self.target.is_some_and(|h|self.input.keyboard_ready(h));
         if self.farm_requested {
             if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
