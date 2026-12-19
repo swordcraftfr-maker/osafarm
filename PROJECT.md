@@ -76,3 +76,6 @@ Tests clavier historiques restaurés, exploration UIA limitée à 200 éléments
 
 ## Etat v0.6.0
 Catalogue de raccourcis AZERTY dans Paramètres. Maintien Y obligatoire, Ctrl pour seconde barre. Valeurs inconnues non inventées. Persistance et moteur de maintien à développer. Compilation à confirmer.
+
+## Etat v0.6.1
+Refonte ergonomique des raccourcis, 51 commandes conservées. Persistance et émission inchangées.
