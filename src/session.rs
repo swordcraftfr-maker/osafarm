@@ -14,7 +14,15 @@ struct SpellSnapshot {
     selection:Option<((i32,i32),(i32,i32))>,
 }
 
+use crate::combat_vision::Detector;
+
 struct SummonPreview {
+    image: eframe::egui::ColorImage,
+    before: Option<eframe::egui::ColorImage>,
+    mask: Option<eframe::egui::TextureHandle>,
+    isolated: bool,
+    picker: bool,
+    error: Option<&'static str>,
     texture: eframe::egui::TextureHandle,
     centers: Vec<(i32, i32)>,
     target: Option<(i32, i32)>,
@@ -312,6 +320,7 @@ pub struct Session {
     invocation_pending:Option<(Instant,usize,eframe::egui::ColorImage)>,
     invocation_wait:Option<Instant>,
     physical_combat: bool,
+    detector: Detector,
     click_check: Option<ClickCheck>,
     click_status: String,
     invocation_no_target:Option<usize>,
@@ -371,7 +380,7 @@ impl Session {
         invocation_order:std::array::from_fn(|slot|slot),spell_snapshot:None,summon_preview:None,diagnostic_before:None,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
-        physical_combat:false, click_check:None, click_status:String::new(), manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        detector:Detector::default(), physical_combat:false, click_check:None, click_status:String::new(), manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn paused(&self)->bool { self.manual_paused || self.selection_paused }
@@ -387,6 +396,7 @@ impl Session {
         if self.target != target {
             self.stop();
             self.physical_combat = false;
+            self.detector = Detector::default();
             self.click_status.clear();
             self.target=target;
             self.outline.hide();
@@ -480,7 +490,23 @@ impl Session {
     fn summon_diagnostic_ui(&mut self, ui: &mut eframe::egui::Ui) {
         use eframe::egui;
         ui.group(|ui| {
-            ui.strong("Tester une invocation sans clic");
+            ui.strong("Détection des cases d’invocation");
+            let previous = self.detector;
+            ui.add_enabled_ui(!self.engage_armed, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let tint = matches!(self.detector, Detector::Tint { .. });
+                    if ui.selectable_label(tint, "Couleur seule").clicked() && !tint {
+                        self.detector = Detector::default();
+                    }
+                    ui.selectable_value(&mut self.detector, Detector::Terrain, "Ancien filtre de terrain");
+                    if ui.button("Réinitialiser").clicked() { self.detector = Detector::default(); }
+                });
+            });
+            if previous != self.detector { self.summon_preview = None; }
+            if let Detector::Tint { hue, tolerance } = self.detector {
+                ui.label(format!("Teinte {hue}° ± {tolerance}° · pipette disponible sur la capture figée"));
+            }
+            ui.strong("Tester sans clic");
             ui.label("Capture le terrain avant le sort. Sélectionne ensuite le sort à la main, sans déplacer la caméra, puis capture la grille.");
             ui.small("La capture met la session en pause et désarme l’engagement.");
             ui.add_enabled_ui(self.target.is_some(), |ui| {
@@ -509,44 +535,73 @@ impl Session {
     }
 
     fn inspect_grid(&mut self, ctx: &eframe::egui::Context, image: eframe::egui::ColorImage) {
-        use crate::combat_vision as cv;
-        let mut centers = cv::summon_preview_centers(&image);
-        let mut target = None;
-        let summary = if let Some(before) = self.diagnostic_before.take() {
-            if before.size != image.size {
-                "Dimensions modifiées · reprends les deux captures".to_owned()
-            } else {
-                target = cv::summon_target(&before, &image, |report| {
-                    self.log_event(&format!("INVOCATION DIAGNOSTIC {report}"));
-                });
-                match target {
-                    Some(p) => {
-                        if !centers.contains(&p) { centers.push(p); }
-                        format!("Cible simulée en vert · X {}   Y {}", p.0, p.1)
-                    }
-                    None if centers.is_empty() => "Aucune grille reconnue · vérifie le zoom et la sélection".into(),
-                    None => "Aucune cible validée · vérifie le sol, les obstacles et le bleu déjà présent".into(),
-                }
-            }
-        } else {
-            "Aperçu seul · occupation et changement de couleur non vérifiés".into()
-        };
-        self.log_event(&format!(
-            "INVOCATION PREVIEW frame={:?} count={} target={target:?}",
-            image.size,
-            centers.len()
-        ));
+        let before = self.diagnostic_before.take();
         let texture = ctx.load_texture(
             "Capture d’invocation",
-            image,
+            image.clone(),
             eframe::egui::TextureOptions::LINEAR,
         );
         self.summon_preview = Some(SummonPreview {
+            image,
+            before,
             texture,
-            centers,
-            target,
-            summary,
+            mask: None,
+            isolated: false,
+            picker: false,
+            error: None,
+            centers: Vec::new(),
+            target: None,
+            summary: String::new(),
         });
+        self.refresh_preview(ctx);
+    }
+
+    fn refresh_preview(&mut self, ctx: &eframe::egui::Context) {
+        let Some(p) = &mut self.summon_preview else {
+            return;
+        };
+        let before = p.before.as_ref();
+        p.centers = self.detector.centers(&p.image, before);
+        let mut report = String::new();
+        p.target = before.and_then(|b| match self.detector {
+            Detector::Tint { .. } => self
+                .detector
+                .choose(p.image.size, &p.centers, |s| report = s.to_owned()),
+            Detector::Terrain => self.detector.target(b, &p.image, |s| report = s.to_owned()),
+        });
+        p.summary = match (before, p.target) {
+            (None, _) => "Aperçu seul · sélection du sort non vérifiée".into(),
+            (Some(b), _) if b.size != p.image.size => {
+                "Dimensions modifiées · reprends les deux captures".into()
+            }
+            (_, Some(point)) => {
+                if !p.centers.contains(&point) {
+                    p.centers.push(point);
+                }
+                format!("Cible simulée en vert · X {}   Y {}", point.0, point.1)
+            }
+            _ => {
+                "Aucune cible · vérifie la teinte, les obstacles et les cases déjà visibles".into()
+            }
+        };
+        p.mask = match self.detector {
+            Detector::Tint { .. } => Some(ctx.load_texture(
+                "Teinte isolée",
+                self.detector.isolated(&p.image, before),
+                eframe::egui::TextureOptions::NEAREST,
+            )),
+            Detector::Terrain => None,
+        };
+        let event = format!(
+            "INVOCATION PREVIEW frame={:?} count={} target={:?}",
+            p.image.size,
+            p.centers.len(),
+            p.target
+        );
+        self.log_event(&event);
+        if !report.is_empty() {
+            self.log_event(&format!("INVOCATION DIAGNOSTIC {report}"));
+        }
     }
 
     pub fn invocation_ui(&mut self,ui:&mut eframe::egui::Ui,shortcuts:&crate::shortcuts::Profile) {
@@ -612,19 +667,52 @@ impl Session {
 
     pub fn snapshot_ui(&mut self,ctx:&eframe::egui::Context) {
         use eframe::egui;
-        if let Some(preview) = &self.summon_preview {
+        let mut refresh = false;
+        if let Some(preview) = &mut self.summon_preview {
             let mut open = true;
             let screen = ctx.screen_rect().size();
             egui::Window::new("Cases d’invocation détectées").open(&mut open).resizable(false)
                 .default_width(screen.x * 0.82).show(ctx, |ui| {
                     ui.label(format!("{} candidat(s) · Aucun clic de ciblage envoyé", preview.centers.len()));
                     ui.strong(&preview.summary);
+                    if let Detector::Tint { hue, tolerance } = &mut self.detector {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.selectable_label(preview.picker, "Pipette").clicked() {
+                                preview.picker = !preview.picker;
+                                preview.isolated = false;
+                                preview.error = None;
+                            }
+                            if ui.checkbox(&mut preview.isolated, "Isoler la couleur").changed() { preview.picker=false; }
+                            ui.label(format!("Teinte {hue}°"));
+                            refresh |= ui.add(egui::Slider::new(tolerance, 5..=40).suffix("°").text("Tolérance")).changed();
+                        });
+                        if preview.picker { ui.small("Clique dans le bleu d’une case sur cette image. Aucun clic ne part dans le jeu."); }
+                        if let Some(reason) = preview.error { ui.colored_label(egui::Color32::GOLD,reason); }
+                    }
                     let native = preview.texture.size_vec2();
-                    let scale = (ui.available_width()/native.x).min(screen.y*0.72/native.y).min(1.0);
-                    let (rect, _) = ui.allocate_exact_size(native*scale, egui::Sense::hover());
+                    let scale = (ui.available_width()/native.x).min((screen.y-190.0).max(100.0)/native.y).min(1.0);
+                    let (rect, response) = ui.allocate_exact_size(native*scale, egui::Sense::click());
+                    if preview.picker && response.clicked() {
+                        if let Some(pos) = response.interact_pointer_pos() {
+                            let [w,h] = preview.image.size;
+                            let x = (((pos.x-rect.left())/scale) as usize).min(w-1);
+                            let y = (((pos.y-rect.top())/scale) as usize).min(h-1);
+                            if let Some(detector) = self.detector.sampled(preview.image.pixels[y*w+x]) {
+                                self.detector = detector;
+                                preview.picker = false;
+                                preview.isolated = true;
+                                preview.error = None;
+                                refresh = true;
+                            } else {
+                                preview.error = Some("Choisis un point bleu du losange, hors du décor.");
+                            }
+                        }
+                    }
+                    let texture = if preview.isolated { preview.mask.as_ref().unwrap_or(&preview.texture) } else { &preview.texture };
                     let painter = ui.painter();
-                    painter.image(preview.texture.id(), rect, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0,1.0)), egui::Color32::WHITE);
+                    painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0,1.0)), egui::Color32::WHITE);
                     for &(x,y) in &preview.centers {
+                        if preview.picker { break; }
                         let p = egui::pos2(rect.left()+(x as f32+0.5)*scale, rect.top()+(y as f32+0.5)*scale);
                         let chosen = preview.target == Some((x,y));
                         let color = if chosen { egui::Color32::from_rgb(70, 255, 155) } else { egui::Color32::WHITE };
@@ -637,6 +725,7 @@ impl Session {
                 });
             if !open { self.summon_preview = None; }
         }
+        if refresh { self.refresh_preview(ctx); }
         let Some(snap)=&mut self.spell_snapshot else {return;};
         let mut open=true;
         let mut confirm=false;
@@ -1039,7 +1128,7 @@ impl Session {
         // consider it during an already selected spell, never to initiate F1.
         let spell_grid = button.is_none() && !grey && !placement_zone && self.in_combat
             && ((self.turn_visual_active && self.invocation_pending.is_some()) || self.click_check.is_some())
-            && cv::has_summon_preview(image);
+            && self.detector.visible(image, self.invocation_pending.as_ref().map(|(_,_,frame)| frame));
         let positive=button.is_some() || placement_zone || spell_grid;
         // A short animation can hide both signals. Wait without input before
         // running the expensive victory scan. A grey button cancels normally.
@@ -1211,7 +1300,7 @@ impl Session {
         self.click_check = None;
         let resized = image.size != check.size;
         let still_visible = !resized
-            && crate::combat_vision::summon_preview_centers(image)
+            && self.detector.centers(image,None)
                 .into_iter()
                 .any(|(x, y)| x.abs_diff(check.point.0) <= 4 && y.abs_diff(check.point.1) <= 4);
         if resized || still_visible {
@@ -1408,7 +1497,7 @@ impl Session {
             return;
         }
         let mut diagnostic = None;
-        let target = crate::combat_vision::summon_target(&before, image, |report| {
+        let target = self.detector.target(&before, image, |report| {
             diagnostic = Some(report.to_owned())
         });
         if before.size == image.size && target.is_none() && elapsed < INVOCATION_PREVIEW_TIMEOUT {
@@ -2137,6 +2226,37 @@ mod tests {
         });
         assert!(s.invocation_pending.is_none());
         assert!(!s.turn_visual_active);
+    }
+
+    #[test]
+    fn sampled_tint_is_shared_by_the_preview_and_the_pending_click() {
+        let mut s = Session::new(1);
+        let ctx = eframe::egui::Context::default();
+        let (before, mut after) = crate::combat_vision::tests::dim_grid();
+        let tint = eframe::egui::Color32::from_rgb(12, 82, 110);
+        for (old, new) in before.pixels.iter().zip(&mut after.pixels) {
+            if old != new {
+                *new = tint;
+            }
+        }
+        s.diagnostic_before = Some(before.clone());
+        s.inspect_grid(&ctx, after.clone());
+        assert_eq!(s.summon_preview.as_ref().unwrap().target, None);
+        s.detector = s.detector.sampled(tint).unwrap();
+        s.refresh_preview(&ctx);
+        let preview = s.summon_preview.as_ref().unwrap();
+        assert_eq!(preview.target, Some((320, 180)));
+        assert!(preview.mask.is_some());
+        let _ = ctx.run(Default::default(), |ctx| s.snapshot_ui(ctx));
+        s.invocation_pending = Some((Instant::now() - INVOCATION_FIRST_SCAN, 0, before));
+        s.resolve_invocation(1, &after, &|_, _, event| {
+            assert!(matches!(event, CombatInput::Click(320, 180)));
+            Ok(())
+        });
+        assert_eq!(s.click_check.unwrap().point, (320, 180));
+        s.bind(Some(2));
+        assert_eq!(s.detector, Detector::default());
+        assert!(s.summon_preview.is_none());
     }
 
     #[test]

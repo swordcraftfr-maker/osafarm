@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.8
+
+- Détection des couleurs d’invocation indépendante de la palette de terrain par défaut. L’ancien mode reste disponible.
+- Pipette, réglage de la tolérance et affichage de la couleur isolée sur fond noir dans Combat.
+- Six tests supplémentaires couvrent notamment les changements de luminosité, le décor bleu, une créature masquée et le passage de la teinte choisie au clic simulé.
+
 ## 0.12.7
 
 - Invocation sur grille sombre ou terrain couvert par un dégradé de déplacement. Seconde analyse conditionnelle, avec confirmation par deux diagonales.

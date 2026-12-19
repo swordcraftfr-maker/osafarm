@@ -1,4 +1,4 @@
-# OsaFarm 0.12.7
+# OsaFarm 0.12.8
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -18,7 +18,9 @@ Après un clic d’invocation, la première grille exploitable à partir de 1,5 
 
 ## Tester une zone dans Combat
 
-Le ciblage conserve la première case validée par la méthode habituelle. Si celle-ci ne trouve aucune cible et que l’image a changé, une deuxième analyse recherche un bleu assombri ou un dégradé vert de déplacement. Elle exige deux voisins modifiés sur deux diagonales distinctes. Une case isolée, un obstacle au cœur ou un aperçu bleu préexistant empêchent le ciblage. Le placement et les modes de clic restent inchangés.
+**Couleur seule** est le mode par défaut. Le détecteur garde les pixels de la teinte choisie qui viennent d’apparaître après le raccourci. Il vérifie la forme des losanges, leur alignement et les contours marqués déjà présents au centre avant le sort. Il n’exige aucune palette de terrain. Le réglage est conservé pendant la session sur la même fenêtre. **Ancien filtre de terrain** rétablit la méthode précédente.
+
+Pour régler une variante, affiche le sort à la main puis choisis **Voir les cases seules**. Active **Pipette** et clique dans le bleu d’un losange sur l’image figée. **Isoler la couleur** montre les pixels retenus sur fond noir. Ajuste **Tolérance** si nécessaire. Si le décor apparaît aussi, réduis la tolérance. Si les losanges sont troués, augmente-la. **Réinitialiser** revient à 230° ± 27°.
 
 Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La présence de `adaptive=` indique que la deuxième analyse a été exécutée. `selected=None` signifie qu’aucun clic de ciblage n’a été décidé. Si `INVOCATION TARGET` apparaît, vérifier ensuite le retour Windows et la réaction visuelle.
 
@@ -29,14 +31,14 @@ Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.12.7)
+## État actuel (0.12.8)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
 
 Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie demande une victoire confirmée ou quatre captures successives sans ces signaux, hors chargement et écran de résultat. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures de la même phase (cadence cible de 250 ms) autorisent F1 en placement ou un sort sur « FIN DE TOUR » ; F1 est limité à trois tentatives espacées d’au moins 750 ms par combat. « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
 
-Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d'un losange bleu aligné avec la grille, sur un sol reconnu ou corroboré par la grille avant sélection. Une interruption visible du losange ou un sol masqué annule cette case. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
+Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d’un losange nouvellement coloré et aligné avec la grille. Un contour marqué au cœur de la case peut l’exclure. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
 
 L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z. Si la carte n’est plus confirmée pendant le maintien, la demande s’arrête et Z n’est pas renvoyé automatiquement.
 
@@ -50,9 +52,9 @@ Si le placement reste visible après F1 et que PRÊT est détecté, le deuxième
 
 Pour un sort muet, comparez `INVOCATION SELECT`, `INVOCATION SCAN` et `INVOCATION TARGET` ou `INVOCATION NO TARGET`. En tour actif, l’intervalle minimal entre captures est de 125 ms. La recherche peut cliquer une case confirmée dès la première capture exploitable après 80 ms ; elle continue jusqu’à la capture suivant 900 ms si aucune case n’est confirmée. Un clic transmis ne confirme pas l’apparition de la créature.
 
-Si `INVOCATION SCAN` indique `before_not_floor`, `floor` donne le nombre de pixels de sol reconnus sur le nombre inspecté, `core_misses` les défauts dans le cœur, `before_blue` le bleu déjà visible avant la sélection et `center_rgb` la teinte centrale avant le sort. De petites irrégularités limitées au bord sont permises, pas un cœur masqué ni un aperçu déjà bleu.
+Avec l’ancien filtre de terrain, si `INVOCATION SCAN` indique `before_not_floor`, `floor` donne le nombre de pixels de sol reconnus sur le nombre inspecté, `core_misses` les défauts dans le cœur, `before_blue` le bleu déjà visible avant la sélection et `center_rgb` la teinte centrale avant le sort. De petites irrégularités limitées au bord sont permises, pas un cœur masqué ni un aperçu déjà bleu.
 
-La référence de sol accepte le sol clair et le vert tactique mesuré en jeu. Pour vérifier la sélection, commencez un tour sans aperçu déjà bleu : ce dernier reste volontairement exclu des cibles, même si un autre raccourci est transmis.
+Dans cet ancien mode, la référence de sol accepte le sol clair et le vert tactique mesuré en jeu. Pour vérifier la sélection, commencez un tour sans aperçu déjà bleu : ce dernier reste volontairement exclu des cibles, même si un autre raccourci est transmis.
 
 Si aucun des sorts d’invocation configurés ne produit de cible valide (par exemple faute de PA ou à la limite d’invocations), OsaFarm passe le tour après les essais bornés. Sans raccourci utilisable, il clique sur FIN DE TOUR après deux captures concordantes. Le journal `ACTION END TURN` indique l’envoi et `END TURN PHASE_CHANGED` la confirmation visuelle de la phase inactive. Le nombre de PA et la limite ne sont pas lus directement.
 
@@ -66,13 +68,13 @@ Dans **Raccourcis**, clique sur **Capturer et calibrer**, trace un rectangle aut
 
 Les raccourcis d’automatisation sont adressés à la fenêtre sélectionnée, sans exiger qu’elle soit au premier plan. Un envoi accepté ne garantit pas que le jeu traite la touche. Une fenêtre minimisée ne fournit pas de capture exploitable.
 
-Le ciblage recherche un losange devenu bleu après le sort, sans exiger une teinte exacte. Il reconnaît aussi le dégradé vert de déplacement sur le sol olive. Sur un sol inconnu, il exige un cœur homogène et deux voisins de grille au sol similaire. Le journal distingue une case écartée (`INVOCATION SCAN`, `INVOCATION NO TARGET`) d’un clic envoyé (`INVOCATION TARGET`) ; `sent=true` ne confirme pas que Dofus a exécuté le sort.
+L’ancien filtre de terrain recherche un losange devenu bleu après le sort, sans exiger une teinte exacte. Il reconnaît aussi le dégradé vert de déplacement sur le sol olive. Sur un sol inconnu, il exige un cœur homogène et deux voisins de grille au sol similaire. Le journal distingue une case écartée (`INVOCATION SCAN`, `INVOCATION NO TARGET`) d’un clic envoyé (`INVOCATION TARGET`) ; `sent=true` ne confirme pas que Dofus a exécuté le sort.
 
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Sur le dégradé vert, le ciblage reconnaît aussi la transition vers le bleu en comparant les pixels correspondants. Le journal indique `transition` et `transition_core_misses` si la case est écartée.
 
-Sur un sol hors palette, le ciblage peut aussi s’appuyer sur deux voisins de grille sur des axes différents et sur un changement cohérent avec le centre du losange. Le journal indique alors les contrôles `grid_axes` et `coherent` en cas de rejet.
+Sur un sol hors palette, l’ancien filtre peut aussi s’appuyer sur deux voisins de grille sur des axes différents et sur un changement cohérent avec le centre du losange. Le journal indique alors les contrôles `grid_axes` et `coherent` en cas de rejet.
 
 Pour isoler la détection du clic, ouvre **Raccourcis → Diagnostic des cases d’invocation** : mets en pause, sélectionne un sort dans Dofus sans le lancer, puis clique sur **Voir les cases détectées**. Les croix indiquent les candidats vus sur la capture seule, pas une validation de la cible en jeu. Fermer la capture ne réarme pas l’automatisation.
 

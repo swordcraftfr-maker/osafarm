@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "osafarm"
-version = "0.12.7"
+version = "0.12.8"
 dependencies = [
  "eframe",
  "tiny-skia",

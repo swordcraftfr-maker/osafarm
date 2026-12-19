@@ -4,6 +4,13 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.12.8 — teinte des cases
+
+- Le mode Couleur seule utilise la teinte HSV dans le secteur bleu. Il retire le bleu préexistant avant de construire les composantes connexes. Il exclut les pixels trop proches du gris et contrôle les contours forts au cœur de la case avant sélection. Aucun vote sur la palette du terrain. Le filtre de la 0.12.7 reste sélectionnable.
+- Le diagnostic permet de prélever la couleur sur une image figée puis de régler la tolérance. Même réglage pour l’aperçu, le ciblage et la vérification différée. Aucun changement de la méthode d’entrée Windows.
+- Sur les recadrages fournis, 11 candidats par image seule. Les 12 scénarios précédents rejoués avec références reconstituées produisent un clic simulé dans chacun des huit cas positifs et zéro dans les quatre cas déjà bleus ou inchangés. Le jeu Windows et la variante défaillante exacte restent à vérifier.
+- 90 tests sous Linux et vérification croisée Windows x64 GNU réussis. Clippy signale des avertissements et le formatage global reste non conforme.
+
 ## Version 0.12.7 — variantes de terrain
 
 - Le premier passage reste prioritaire. La détection d’un ancien aperçu sombre au cœur est renforcée. En cas d’échec, la seconde analyse valide deux axes modifiés et une couleur finale cohérente. Un dégradé de déplacement hors palette doit être retrouvé au centre et sur les deux témoins. La comparaison de la grille après clic tient compte des cases de luminosité différente.

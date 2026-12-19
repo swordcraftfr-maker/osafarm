@@ -1,4 +1,6 @@
 //! Read-only recognition of the French combat UI in client coordinates.
+mod tint;
+pub use tint::Detector;
 use crate::capture_geometry as geo;
 use eframe::egui::{Color32, ColorImage};
 use std::fmt::Write as _;
@@ -118,8 +120,10 @@ fn components(
     image: &ColorImage,
     is_member: impl Fn(Color32) -> bool,
 ) -> impl Iterator<Item = Bounds> {
-    let w = image.size[0];
-    let mut mask: Vec<_> = image.pixels.iter().copied().map(is_member).collect();
+    components_from_mask(image.size[0], image.pixels.iter().copied().map(is_member).collect())
+}
+
+fn components_from_mask(w: usize, mut mask: Vec<bool>) -> impl Iterator<Item = Bounds> {
     let mut stack = Vec::new();
     (0..mask.len()).filter_map(move |seed| {
         if !mask[seed] {
