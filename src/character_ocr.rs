@@ -23,15 +23,15 @@ pub fn prepare(image:&egui::ColorImage,p:PanelRect)->Job{
  for i in 0..6 {
   let cy=0.225+i as f64*0.143;
   let mut hits=0;
-  for yy in (y+((cy-0.032)*h as f64) as i32)..(y+((cy+0.012)*h as f64) as i32){
-   for xx in (x+(0.045*w as f64) as i32)..(x+(0.14*w as f64) as i32){
+  for yy in (y+((cy-0.055)*h as f64) as i32)..(y+((cy+0.018)*h as f64) as i32){
+   for xx in (x+(0.025*w as f64) as i32)..(x+(0.17*w as f64) as i32){
     if xx<0||yy<0||xx>=image.size[0] as i32||yy>=image.size[1] as i32{continue;}
     let c=image.pixels[yy as usize*image.size[0]+xx as usize];let (r,g,b)=(c.r() as i32,c.g() as i32,c.b() as i32);
     let ok=match i{0=>r>120&&r>g+40&&r>b+25,1=>r>90&&g>65&&r>b+25&&g>b+15,2=>r>150&&g>60&&r>g+25&&g>b+20,3=>b>110&&g>90&&b>r+30,4=>g>100&&g>r+10&&g>b+20,_=>b>100&&b>g+20&&r>g+5};
     if ok{hits+=1;}
    }
   }
-  regions.push(if hits>=4{crop(image,p,0.025,cy+0.025,0.15,0.032)}else{None});
+  regions.push(if hits>=4{crop(image,p,0.025,cy+0.012,0.15,0.043)}else{None});
  }
  Job{regions}
 }
