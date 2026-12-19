@@ -178,3 +178,5 @@ Version 0.11.9 : journal local osafarm-events.log à la racine du dépôt, évé
 Version 0.11.10 : Échap interdit pendant placement et avant cinq secondes après F1 ; confirmation OCR VICTOIRE en arrière-plan obligatoire.
 
 Version 0.11.11 : attente du chargement noir et de quatre captures non noires avant reprise. Journal MAP_LOADING / MAP_STABLE.
+
+Version 0.11.12 : reprise alternative après écran noir observé en combat, carte stabilisée et trois observations avec monstres, sans placement ni indice visuel de résultat.
