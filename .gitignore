@@ -5,3 +5,5 @@
 .env
 *.db
 *.log
+
+/runtime/ocr/
