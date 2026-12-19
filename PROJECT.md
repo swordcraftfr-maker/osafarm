@@ -259,3 +259,6 @@ Journal persistant par session et processus. Écriture synchrone à chaque chang
 
 ## Etat v0.11.10
 Confirmation textuelle obligatoire avant fermeture automatique. OCR asynchrone, délai minimal cinq secondes après F1. Si F1 manuel ou OCR échoue, récupération manuelle nécessaire. Validation Windows requise.
+
+## Etat v0.11.11
+Chargement détecté par noir central ou erreur de capture. Quatre observations non noires avant actions. Le verrou exige toujours un résultat confirmé ; un écran noir seul ne prouve pas la fin du combat. Validation Windows requise.
