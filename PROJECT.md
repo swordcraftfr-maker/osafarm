@@ -220,3 +220,6 @@ Diagnostic géométrique manuel, capture toutes les 200 ms pendant Z actif. Vali
 
 ## Etat v0.10.3
 Diagnostic manuel continu au premier plan, dialogue clavier masqué pendant le test. Filtre chromatique expérimental.
+
+## Etat v0.10.4
+Détection de rectangles complets, rapport hauteur/largeur 0,55 à 4, remplissage minimal 55 %. Validation Windows requise.
