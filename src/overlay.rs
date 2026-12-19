@@ -32,7 +32,34 @@ mod platform {
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
         pixels.fill(match i {15=>0xff202936,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
-        if i==15 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);for (n,line) in stats.unwrap_or("").split('|').enumerate(){let text:Vec<u16>=line.encode_utf16().collect();TextOutW(dc,12,8+n as i32*20,text.as_ptr(),text.len() as i32);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
+        if i==15 {
+            let parts:Vec<&str>=stats.unwrap_or("").split('|').collect();
+            let labels=["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"];
+            let colors=[0xffef5264,0xffc5a35b,0xffff9848,0xff65caff,0xff8bc76c,0xffb090ed];
+            let mut values=Vec::new();for line in parts.iter().skip(1){for v in line.split_whitespace().skip(1).step_by(2){values.push(v);}}
+            for n in 0..6 {let xx=10+(n%2) as i32*146;let yy=43+(n/2) as i32*49;
+                for py in yy..yy+43 {for px in xx..xx+140 {pixels[(py*w+px) as usize]=0xff303949;}}
+                for dy in -10i32..=10 {for dx in -10i32..=10 {
+                    let mark=match n {
+                        0=>(dx+4).pow(2)+(dy+4).pow(2)<=25||(dx-4).pow(2)+(dy+4).pow(2)<=25||(dy>=-3&&dy<=9&&dx.abs()<=9-dy),
+                        1=>dx.abs()<=1||(dy.abs()<8&&(dx.abs()+dy.abs())<=9&&dx.abs()>=2),
+                        2=>dy>=-9&&dy<=9&&dx.abs()<=((dy+10)/2).min(9-dy/2),
+                        3=>dy>=-9&&dy<=9&&dx.abs()<=((dy+10)/2).min(10-dy),
+                        4=>(dx+4).pow(2)+dy.pow(2)<=25||(dx-4).pow(2)+dy.pow(2)<=25||dx.pow(2)+(dy+5).pow(2)<=25,
+                        _=>dx*dx+dy*dy<=81&&(dx-4).pow(2)+(dy+4).pow(2)>49
+                    };if mark{pixels[((yy+21+dy)*w+xx+16+dx) as usize]=colors[n];}
+                }}
+            }
+            SetBkMode(dc,TRANSPARENT as i32);
+            let font=CreateFontW(-17,0,0,0,600,0,0,0,1,0,0,0,0,std::ptr::null());
+            let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};
+            SetTextColor(dc,0x00ffffff);let name:Vec<u16>=parts.first().copied().unwrap_or("Personnage").encode_utf16().take(30).collect();TextOutW(dc,12,10,name.as_ptr(),name.len() as i32);
+            for n in 0..6 {let xx=10+(n%2) as i32*146;let yy=43+(n/2) as i32*49;
+                SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();TextOutW(dc,xx+31,yy+2,label.as_ptr(),label.len() as i32);
+                SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();TextOutW(dc,xx+31,yy+20,value.as_ptr(),value.len() as i32);
+            }
+            if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
+        }
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -157,7 +184,7 @@ mod platform {
                 let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
                 let mut origin=POINT{x:0,y:0};let bounds_ok=bounds.is_some() && ClientToScreen(h,&mut origin)!=0;
                 let (bx,by,bw,bh)=bounds.unwrap_or((0,0,4,4));let bx=bx+origin.x;let by=by+origin.y;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+138,220,94)];
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+138,312,200)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -177,7 +204,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if ((11..=14).contains(&i) && !bounds_ok) || (i==15 && (stats.is_none() || r.right-r.left<244 || r.bottom-r.top<240)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if ((11..=14).contains(&i) && !bounds_ok) || (i==15 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<350)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
