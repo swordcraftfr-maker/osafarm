@@ -212,7 +212,7 @@ impl Session {
             if selected && self.target.is_some() { match command {
                 overlay::Command::CalibrateSpells=>{self.spell_in_combat=self.spell_in_combat||self.turn_visual_active||self.placement_frames>=2;self.cancel_farm();self.input.cancel();self.spell_key_down=true;self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : Ctrl + clic"}else{"Calibration annulée"}.into();},
                 overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
-                overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.engage_at=None;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
+                overlay::Command::CombatAuto=>{let arm=!self.engage_armed;self.cancel_farm();self.panel_test=false;self.panel_open_pending=false;self.ocr_requested=false;self.ocr_job=None;self.spell_calibrating=false;self.spell_first=None;self.engage_armed=arm;if arm&&!self.running()&&!self.focus_paused{self.start();}self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.spell_in_combat=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
@@ -273,12 +273,12 @@ impl Session {
  }else{
  if self.map_loading{self.map_stable=self.map_stable.saturating_add(1);if self.map_stable>=4{self.map_loading=false;self.log_event("TRANSITION MAP_STABLE");}}
  let hud_turn=!self.map_loading&&crate::farming::turn_visual_candidate(&image);
- let placement=!hud_turn&&crate::farming::placement_visible(&image);
+ let placement=!self.ready_sent&&crate::farming::placement_visible(&image);
  if placement || (hud_turn&&self.combat_pending) {self.spell_in_combat=true;}
  if placement||hud_turn {self.engage_at=None;}
  if self.engage_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(12))&&!self.map_loading&&!placement&&!hud_turn {self.engage_at=None;self.combat_pending=false;self.ready_sent=false;self.ready_at=None;self.engage_armed=false;self.log_event("ENGAGEMENT TIMEOUT");self.farm_notice="Engagement non confirmé : réarmez après vérification".into();}
  // A session can be armed after combat has already started.
- if hud_turn && self.engage_armed && self.running() && (!self.combat_pending||self.ready_at.is_none()) {
+ if hud_turn && !placement && self.engage_armed && self.running() && self.combat_pending && self.ready_sent && self.ready_at.is_none() {
  self.combat_pending=true;
  self.ready_sent=true;
  self.ready_at=Some(Instant::now()-Duration::from_secs(5));
@@ -342,7 +342,7 @@ impl Session {
  }
  }
  }else{self.victory_frames=0;if self.result_seen{if !visual||rejected{self.result_clear=self.result_clear.saturating_add(1);}}}
- if placement{self.placement_frames=self.placement_frames.saturating_add(1);if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.ready_sent=true;self.log_event("ACTION F1");self.farm_notice=match self.input.ready_combat(h){Ok(())=>{self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},Err(e)=>e};}else{self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
+ if placement{self.placement_frames=self.placement_frames.saturating_add(1);if !self.map_loading&&self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.log_event("ACTION F1");self.farm_notice=match self.input.ready_combat(h){Ok(())=>{self.ready_sent=true;self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},Err(e)=>e};}else{self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
  if self.combat_black_seen&&!self.map_loading&&!placement&&!visual&&!candidates.is_empty(){self.return_frames=self.return_frames.saturating_add(1);}else{self.return_frames=0;}
  if self.combat_pending&&self.return_frames>=3{
  self.result_seen=true;self.result_clear=4;self.log_event("TRANSITION MAP_RETURN_FALLBACK");
@@ -400,7 +400,7 @@ impl Session {
         let stats=format!("{stats}|{}",self.invocation_mask);
         let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
         let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|(if self.spell_in_combat&&!self.combat_spell_icons.is_empty(){&self.combat_spell_icons}else{&self.spell_icons}).get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
-        let stats=format!("{stats}|{}",(if self.spell_in_combat{self.combat_spell_rect.or(self.spell_rect)}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
+        let stats=format!("{stats}|{}",(if self.spell_in_combat{self.combat_spell_rect}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
