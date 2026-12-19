@@ -177,7 +177,7 @@ impl Session {
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
                 overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
-                overlay::Command::RefreshCharacter=>{if selected && self.target.is_some_and(crate::input::game_active) && self.ocr_job.is_none(){self.refresh_character();}},
+                overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
                 overlay::Command::KeyboardNo=>self.input.keyboard_action(self.target,false),
@@ -218,7 +218,7 @@ impl Session {
                 if let Some(h)=self.target{
                     match vision::capture(Some(h)){
                         Ok(image)=>{
- let victory=self.combat_pending&&crate::farming::victory_visible(&image);
+ let victory=crate::farming::victory_visible(&image);
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat verrouillé | résultat : {}",if victory{"détecté"}else{"non détecté"});}
  if victory {
  self.victory_frames=self.victory_frames.saturating_add(1);self.result_clear=0;
@@ -274,7 +274,7 @@ impl Session {
         let stats=format!("{}|VIT {}  FOR {}|INT {}  CHA {}|AGI {}  SAG {}",if self.character.name.is_empty(){"Personnage"}else{&self.character.name},self.character.stats[0].map_or("?".into(),|v|v.to_string()),self.character.stats[1].map_or("?".into(),|v|v.to_string()),self.character.stats[2].map_or("?".into(),|v|v.to_string()),self.character.stats[3].map_or("?".into(),|v|v.to_string()),self.character.stats[4].map_or("?".into(),|v|v.to_string()),self.character.stats[5].map_or("?".into(),|v|v.to_string()));
         let stats=format!("{stats}|{}|{}|{}",if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice},if ready{"Clavier disponible"}else{"Clavier non validé"},if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref().or(if self.ocr_requested||!self.ocr_status.is_empty(){Some(self.ocr_status.as_str())}else{None}),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
 #[cfg(test)]
