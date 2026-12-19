@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+- Compte à rebours et résultat API sur overlay.
+- Diagnostic Win32 et validation des fenêtres enfants.
+
+
 ## 0.5.0
 - Diagnostic manuel des clics par session, trois méthodes Win32.
 - Délai de préparation et annulation F8 avant émission.
