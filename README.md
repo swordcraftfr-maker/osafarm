@@ -1,4 +1,4 @@
-# OsaFarm 0.3.4
+# OsaFarm 0.4.0
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -12,3 +12,6 @@ Capture GDI en arriere-plan sans apercu, diagnostic FPS et latence, overlay BGRA
 Installer le jeu et OsaFarm dans une VM Windows compatible. Le clic physique de test exige que la fenetre cible soit active dans la session. Ne pas utiliser ce mode sur l'hote si vous souhaitez conserver votre souris.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
+
+## Sessions
+Chaque session possede sa fenetre, son worker de capture et son personnage en memoire. Le nom est editable manuellement ; les autres statistiques restent inconnues sans OCR. Seule la session selectionnee affiche son overlay. Les sessions ne sont pas sauvegardees. Compilation 0.4.0 a confirmer.
