@@ -112,3 +112,6 @@ Détection activée uniquement par test dédié ; C envoyé une fois au HWND cla
 
 ## Etat v0.7.2
 Détection par composantes connexes sous-échantillonnées, filtrage souple des proportions et densité. Pas de reconnaissance sémantique du titre.
+
+## Etat v0.7.3
+Capture GDI écran limitée à la zone client active, plutôt que DC de fenêtre potentiellement obsolète. Pas de capture arrière-plan dans ce mode.
