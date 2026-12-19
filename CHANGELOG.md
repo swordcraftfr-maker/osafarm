@@ -300,3 +300,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 ## 0.12.0
 - Configuration des invocations sur le HUD du jeu.
 - Aucun lancement automatique à ce stade.
+
+## 0.12.1
+- Remplace les huit boutons génériques par les 24 sorts et leurs raccourcis réels.
