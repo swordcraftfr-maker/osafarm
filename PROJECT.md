@@ -91,3 +91,6 @@ Régression clavier signalée. Recherche du HWND Chromium, coordonnées centrale
 
 ## Etat v0.6.5
 Validation clavier manuelle via inventaire, fermeture demandée sur confirmation et HWND mémorisé par diagnostic. Pas de vérification OCR ni pause automatique du farming implémentée.
+
+## Etat v0.6.6
+Message overlay persistant pendant la confirmation inventaire ; pas de changement de focus ni pause du moteur.
