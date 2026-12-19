@@ -31,7 +31,7 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {4=>0xff10151f,6=>0xff644d23,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
+        pixels.fill(match i {4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -60,20 +60,21 @@ mod platform {
             TextOutW(dc,8,8,text.as_ptr(),text.len() as i32);GdiFlush();
             for p in pixels.iter_mut() { *p |= 0xff000000; }
         }
+        if i==7 {for yy in 0..t {for xx in 0..w {let dx=xx-w/2;let dy=yy-t/2;let d=dx*dx+dy*dy;if (225..=324).contains(&d) || (dx.abs()<=1 && dy.abs()<=5) || (dy.abs()<=1 && dx.abs()<=5) {pixels[(yy*w+xx) as usize]=0xfff5be5a;}}}}
         let dest=POINT{x,y}; let src=POINT{x:0,y:0}; let size=SIZE{cx:w,cy:t};
         let blend=BLENDFUNCTION{BlendOp:0,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:1};
         let ok=UpdateLayeredWindow(bar,std::ptr::null_mut(),&dest,&size,dc,&src,0,&blend,ULW_ALPHA)!=0;
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 7], geometry: [Option<(i32,i32,i32,i32)>; 7], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String> }
+    pub struct Outline { bars: [HWND; 8], geometry: [Option<(i32,i32,i32,i32)>; 8], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String> }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 7], geometry: [None; 7], visual:None, hover_hidden:false, notice:None } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 8], geometry: [None; 8], visual:None, hover_hidden:false, notice:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 7]; self.visual=None; self.hover_hidden=false;self.notice=None;
+            self.geometry = [None; 8]; self.visual=None; self.hover_hidden=false;self.notice=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
@@ -88,7 +89,7 @@ mod platform {
                 result
             }
         }
-        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>) {
+        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>) {
             unsafe {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
@@ -103,7 +104,9 @@ mod platform {
                 wc.lpszClassName=controls.as_ptr();
                 RegisterClassW(&wc);
                 let logo_fits = w >= 320 && t >= 94;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32)];
+                let mut point=POINT{x:0,y:0};
+                let marker_ok=if let Some((x,y))=marker {point=POINT{x,y};ClientToScreen(h,&mut point)!=0} else {false};
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -122,7 +125,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
@@ -142,6 +145,6 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>) {} pub fn command(&mut self)->Option<super::Command> {None} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>) {} pub fn command(&mut self)->Option<super::Command> {None} }
 }
 pub use platform::Outline;
