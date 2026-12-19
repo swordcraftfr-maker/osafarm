@@ -446,7 +446,14 @@ impl Session {
         }
         let notice=if self.engage_refused_at.is_some_and(|at|at.elapsed()<Duration::from_secs(3)){"Combat en cours : armement de l’engagement ignoré"}else if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice};
         let hud=overlay::Hud{notice,monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.in_combat,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.in_combat{None}else{self.input.keyboard_panel().or(if self.focus_paused && inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
+        let panel = self.outline_panel(inactive);
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),panel,if self.panel_test && self.running() && !inactive {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
+    }
+
+    fn outline_panel(&self, inactive: bool) -> Option<u8> {
+        self.input.keyboard_panel().or_else(|| {
+            (!self.farm_manual && !self.in_combat && self.focus_paused && inactive).then_some(3)
+        })
     }
     fn reset_combat_actions(&mut self) {
         self.missing_combat_frames=0;
@@ -687,6 +694,27 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keyboard_panel_takes_priority_over_farm_combat_and_focus_pause() {
+        let mut s = Session::new(1);
+        s.input.reset_target(true);
+        s.focus_paused = true;
+        for manual in [false, true] {
+            for combat in [false, true] {
+                s.farm_manual = manual;
+                s.in_combat = combat;
+                assert_eq!(s.outline_panel(false), Some(0));
+                assert_eq!(s.outline_panel(true), Some(0));
+            }
+        }
+        s.input.cancel();
+        assert_eq!(s.outline_panel(true), None);
+        s.farm_manual = false;
+        s.in_combat = false;
+        assert_eq!(s.outline_panel(true), Some(3));
+        assert_eq!(s.outline_panel(false), None);
+    }
+
     #[test]
     fn characters_are_isolated() {
         let mut a=Session::new(1); let b=Session::new(2);

@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Validation clavier : le panneau est prioritaire sur le farm manuel et le combat, qui le masquaient alors que le test continuait (il ne s'affichait donc plus). Après 3 s, un envoi I / PostMessage accepté par Windows ferme le panneau et journalise « Clavier validé automatiquement » ; en cas d'échec le panneau permet de réessayer. La calibration ne masque plus le panneau ; les règles des autres barres sont inchangées.
 - Overlay : Ctrl garde son rôle (quadrillage de sorts et bandeau au survol) ; seul le panneau de validation reste affiché et cliquable sans Ctrl, pour ne pas gêner le test d'inventaire.
 - Validation clavier : plus de panneau ni de question — après le test I, un envoi réussi vaut validation ; le panneau ne s'ouvre plus tout seul. La fenêtre n'exige jamais Ctrl, il sert seulement à garder le bandeau affiché au survol.
 - Engagement : l'armer pendant un combat est accepté (il vaut pour le prochain) au lieu d'être refusé, ce qui bloquait PRÊT et invocation pour tout le combat ; les tentatives F1 repartent à chaque phase de placement.

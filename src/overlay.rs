@@ -14,11 +14,39 @@ pub struct Hud<'a> {
     pub icons: &'a [String],
     pub spell_rect: Option<(usize, usize, usize, usize)>,
 }
+
+#[cfg(any(windows, test))]
+fn hide_for_interaction(bar: usize, keyboard: Option<u8>, calibrating: bool, ctrl_down: bool, hovered: bool) -> bool {
+    let panel_bar = (8..=10).contains(&bar);
+    let keyboard_bar = panel_bar && matches!(keyboard, Some(0..=2));
+    (calibrating && !keyboard_bar && (bar == 6 || (8..=14).contains(&bar) || (16..=41).contains(&bar)))
+        || (!ctrl_down && hovered && bar >= 4 && !panel_bar)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hide_for_interaction;
+
+    #[test]
+    fn keyboard_bars_are_not_hidden_by_hover_without_ctrl_or_by_calibration() {
+        for bar in 8..=10 {
+            for phase in 0..=2 {
+                assert!(!hide_for_interaction(bar, Some(phase), false, false, true));
+                assert!(!hide_for_interaction(bar, Some(phase), true, false, true));
+            }
+        }
+        assert!(hide_for_interaction(8, Some(3), true, false, true));
+        assert!(hide_for_interaction(5, None, false, false, true));
+        assert!(!hide_for_interaction(5, None, false, true, true));
+        assert!(hide_for_interaction(11, Some(1), true, true, false));
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
     use windows_sys::Win32::Graphics::Dwm::DwmFlush;
-    use super::{Command, Hud, State};
+    use super::{hide_for_interaction, Command, Hud, State};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
     unsafe extern "system" fn control_proc(h:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
         match msg {
@@ -238,7 +266,8 @@ mod platform {
                 let visual_changed=self.visual!=Some((state,seconds));
                 let state_changed=self.visual.map(|v|v.0)!=Some(state);
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
-                    if (i>=43 && (grid.is_none() || !ctrl_down || calibrating)) || (calibrating && (i==6 || (8..=14).contains(&i) || (16..=41).contains(&i))) || (!ctrl_down&&cursor_ok&&i>=4&&!(8..=10).contains(&i)&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t) || (hud_hidden&&(15..=42).contains(&i)) || ((18..=42).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<260)) || (i==16 && !hud.combat_pending) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    let hovered=cursor_ok&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t;
+                    if (i>=43 && (grid.is_none() || !ctrl_down || calibrating)) || hide_for_interaction(i,keyboard,calibrating,ctrl_down,hovered) || (hud_hidden&&(15..=42).contains(&i)) || ((18..=42).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<260)) || (i==16 && !hud.combat_pending) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { let bar=self.bars[i]; SetWindowLongPtrW(bar,GWLP_USERDATA,0); ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }

@@ -39,10 +39,49 @@ impl Diagnostic {
     pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,_)|root==h&&window_usable(h))}
     pub fn emergency_pressed(&self)->bool {emergency()}
     pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
+    fn start_keyboard_test(&mut self, now: Instant, h: isize, method: Method, character: bool) {
+        self.armed = false;
+        self.keyboard_valid = None;
+        self.keyboard_prompt = method == Method::Post && !character;
+        self.key_pending = Some((now + Duration::from_secs(3), h, method, character, self.x, self.y));
+    }
+
+    // True while the keyboard test owns this tick, including the tick that sends it.
+    fn tick_keyboard_test(
+        &mut self,
+        now: Instant,
+        target: Option<isize>,
+        send: impl FnOnce(isize, Method, bool, i32, i32) -> Result<(String, isize), String>,
+    ) -> bool {
+        let Some((at, h, method, character, x, y)) = self.key_pending else { return false; };
+        if target != Some(h) {
+            self.cancel();
+        } else if now >= at {
+            self.key_pending = None;
+            let result = send(h, method, character, x, y);
+            if let Ok((_, recipient)) = &result {
+                if method == Method::Post && !character {
+                    self.keyboard_valid = Some((h, *recipient));
+                    self.keyboard_confirm = None;
+                    self.keyboard_prompt = false;
+                    self.log.push("Clavier validé automatiquement".into());
+                }
+            }
+            self.notice = Some((Instant::now() + Duration::from_secs(5), if result.is_ok() {
+                "TOUCHE I EMISE".into()
+            } else {
+                "CLAVIER REFUSE - voir journal".into()
+            }));
+            self.log.push(result.map(|(line, _)| line).unwrap_or_else(|e| e));
+            if self.log.len() > 100 { self.log.drain(..self.log.len() - 100); }
+        }
+        true
+    }
+
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
         if !yes {if self.keyboard_confirm.take().is_some(){self.keyboard_prompt=true;}else{self.cancel();} self.notice=None;return;}
         if let Some((h,w))=self.keyboard_confirm.take(){if target==Some(h){match close_inventory(h,w){Ok(())=>{self.keyboard_valid=Some((h,w));self.keyboard_prompt=false;self.notice=None;self.log.push("Clavier validé ; fermeture I envoyée".into());},Err(e)=>{self.log.push(e);self.keyboard_prompt=true;}}}return;}
-        if self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if game_active(h){self.keyboard_prompt=true;self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,Method::Post,false,self.x,self.y));}else{self.log.push("Activez le jeu avant le test I".into());}}}
+        if self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if game_active(h){self.start_keyboard_test(Instant::now(),h,Method::Post,false);}else{self.log.push("Activez le jeu avant le test I".into());}}}
     }
     pub fn notice(&self)->Option<String> {
         if self.keyboard_confirm.is_some() {return None;}
@@ -57,11 +96,7 @@ impl Diagnostic {
         if self.keyboard_confirm.is_some_and(|(h,_)|target!=Some(h)||!window_usable(h)){self.keyboard_confirm=None;}
         let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
         if !selected || emergency() {self.armed=false;self.cancel();return;}
-        if let Some((at,h,m,character,x,y))=self.key_pending {
-            if target!=Some(h) {self.cancel();return;}
-            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m,character,x,y);if let Ok((_,w))=&result {if m==Method::Post && !character {self.keyboard_valid=Some((h,*w));self.keyboard_confirm=None;self.log.push("Clavier validé automatiquement après le test I".into());}}self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.map(|(line,_)|line).unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
-            return;
-        }
+        if self.tick_keyboard_test(Instant::now(),target,inventory_key) {return;}
         if pressed && self.armed && self.pending.is_none() && (self.method!=Method::Physical || self.vm) {
             self.armed=false;
             if let Some(h)=target {if let Some((x,y))=cursor_target(h) {self.x=x;self.y=y;self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,x,y,self.mode));} else {self.log.push("Curseur hors de la cible active".into());}}
@@ -157,7 +192,7 @@ impl Diagnostic {
             frame().show(ui,|ui|{
                 ui.set_width(ui.available_width());
                 ui.heading("03  Tests clavier");
-                ui.small("Fermez l'inventaire avant le test. Confirmez uniquement s'il s'ouvre.");
+                ui.small("Fermez l’inventaire avant le test. Un envoi I / PostMessage réussi valide le clavier ; vérifiez la réaction du jeu.");
                 ui.label(egui::RichText::new(if self.keyboard_valid.is_some() {"Clavier validé"}else{"Clavier non validé"}).color(if self.keyboard_valid.is_some(){accent}else{amber}));
                 if let Some((h,w))=self.keyboard_confirm {
                     ui.label("L'inventaire est-il ouvert ?");
@@ -177,10 +212,7 @@ impl Diagnostic {
                 ui.horizontal_wrapped(|ui|{
                     for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {
                         if ui.add_enabled(enabled && self.key_pending.is_none(),egui::Button::new(label)).clicked(){
-                            self.armed=false;
-                            self.keyboard_valid=None;
-                            self.keyboard_prompt=m==Method::Post && !character;
-                            if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}
+                            if let Some(h)=target {self.start_keyboard_test(Instant::now(),h,m,character);}
                         }
                     }
                 });
@@ -219,6 +251,67 @@ impl Diagnostic {
                 });
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+
+    #[test]
+    fn post_inventory_waits_three_seconds_then_sends_once_and_validates() {
+        let now = Instant::now();
+        let mut d = Diagnostic::default();
+        d.reset_target(true);
+        assert_eq!(d.keyboard_panel(), Some(0));
+        d.start_keyboard_test(now, 7, Method::Post, false);
+        assert_eq!(d.keyboard_panel(), Some(1));
+        assert!(d.tick_keyboard_test(now + Duration::from_millis(2999), Some(7), |_, _, _, _, _| panic!("envoi prématuré")));
+        assert_eq!(d.keyboard_panel(), Some(1));
+        assert!(d.keyboard_valid.is_none());
+
+        let deadline = now + Duration::from_secs(3);
+        assert!(d.tick_keyboard_test(deadline, Some(7), |h, method, character, x, y| {
+            assert_eq!((h, method, character, x, y), (7, Method::Post, false, 0, 0));
+            Ok(("I transmis".into(), 8))
+        }));
+        assert_eq!(d.keyboard_valid, Some((7, 8)));
+        assert_eq!(d.keyboard_panel(), None);
+        assert!(d.log.iter().any(|line| line == "Clavier validé automatiquement"));
+        assert!(!d.tick_keyboard_test(deadline, Some(7), |_, _, _, _, _| panic!("double envoi")));
+    }
+
+    #[test]
+    fn failed_post_can_be_retried_and_other_methods_do_not_validate() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_secs(3);
+        let mut d = Diagnostic::default();
+        d.start_keyboard_test(now, 7, Method::Post, false);
+        assert!(d.tick_keyboard_test(deadline, Some(7), |_, _, _, _, _| Err("Envoi refusé".into())));
+        assert_eq!(d.keyboard_panel(), Some(0));
+        assert!(d.keyboard_valid.is_none());
+        for character in [false, true] {
+            d.start_keyboard_test(now, 7, Method::Send, character);
+            assert_eq!(d.keyboard_panel(), None);
+            assert!(d.tick_keyboard_test(deadline, Some(7), |_, _, _, _, _| Ok(("I transmis".into(), 8))));
+            assert!(d.keyboard_valid.is_none());
+        }
+        assert!(!d.log.iter().any(|line| line == "Clavier validé automatiquement"));
+    }
+
+    #[test]
+    fn explicit_cancel_or_changed_target_never_sends() {
+        let now = Instant::now();
+        let deadline = now + Duration::from_secs(3);
+        let mut d = Diagnostic::default();
+        d.start_keyboard_test(now, 7, Method::Post, false);
+        d.cancel();
+        assert!(!d.tick_keyboard_test(deadline, Some(7), |_, _, _, _, _| panic!("test annulé")));
+        d.start_keyboard_test(now, 7, Method::Post, false);
+        assert!(d.tick_keyboard_test(deadline, Some(9), |_, _, _, _, _| panic!("cible modifiée")));
+        assert_eq!(d.keyboard_panel(), None);
+        assert!(d.key_pending.is_none());
+        assert!(d.keyboard_valid.is_none());
     }
 }
 #[cfg(windows)]
