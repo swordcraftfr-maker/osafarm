@@ -102,3 +102,5 @@ Version 0.8.0 : OCR expérimental du nom et des six caractéristiques, HUD et ac
 Version 0.8.1 : correction de l'import egui dans le module OCR (E0433). Recompilation Windows requise.
 
 Version 0.8.2 : HUD en cartes avec pictogrammes colorés, zones OCR élargies. Validation Windows requise.
+
+Version 0.8.3 : bouton Actualiser sur le HUD, pictogrammes système Windows. Validation Windows requise.
