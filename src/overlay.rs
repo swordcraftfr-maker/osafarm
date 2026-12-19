@@ -46,10 +46,10 @@ mod platform {
             }
         }
         if (18..=41).contains(&i) && stats.is_some() {
-            let mask=stats.and_then(|s|s.split('|').nth(8)).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
+            let mask=stats.and_then(|s|s.split('|').nth(9)).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
             let active=mask&(1u32<<(i-18))!=0;
             pixels.fill(if active{0xff48d9b0}else{0xff536073});
-            let icon=stats.and_then(|s|s.split('|').nth(34+i-18)).unwrap_or("");
+            let icon=stats.and_then(|s|s.split('|').nth(35+i-18)).unwrap_or("");
             for yy in 2..t-2 {for xx in 2..w-2 {
                 let k=((yy-2)*21+xx-2) as usize*6;
                 let rgb=icon.get(k..k+6).and_then(|v|u32::from_str_radix(v,16).ok()).unwrap_or(0x253244);
@@ -61,9 +61,13 @@ mod platform {
             TextOutW(dc,2,0,text.as_ptr(),text.len() as i32);GdiFlush();
             for p in pixels.iter_mut(){*p|=0xff000000;}
         }
+        if i>=43 {
+            pixels.fill(0);
+            for yy in 0..t {for xx in 0..w {if xx<2||yy<2||xx>=w-2||yy>=t-2 {pixels[(yy*w+xx) as usize]=0xff48d9b0;}}}
+        }
         if i==42 {
             pixels.fill(0xff253244);SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
-            let text:Vec<u16>=if stats.is_some_and(|s|s.split('|').nth(33)==Some("1")){"Annuler calibration"}else{"Calibrer les sorts"}.encode_utf16().collect();
+            let text:Vec<u16>=if stats.is_some_and(|s|s.split('|').nth(34)==Some("1")){"Annuler calibration"}else{"Calibrer les sorts"}.encode_utf16().collect();
             TextOutW(dc,12,4,text.as_ptr(),text.len() as i32);GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
         }
         if i==15 {
@@ -160,14 +164,14 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 43], geometry: [Option<(i32,i32,i32,i32)>; 43], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
+    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 67], geometry: [Option<(i32,i32,i32,i32)>; 67], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
     impl Default for Outline {
-        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 43], geometry: [None; 43], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
+        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 67], geometry: [None; 67], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } for &h in &self.group_bars{ShowWindow(h,SW_HIDE);} }
-            self.group_signature.clear();self.geometry = [None; 43]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
+            self.group_signature.clear();self.geometry = [None; 67]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
@@ -207,6 +211,9 @@ mod platform {
                 let mut positions=vec![(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+94,312,88),(r.left+12,r.top+224,150,28),(r.left+12,r.top+184,312,38)];
                 for n in 0..24 {positions.push((r.left+12+(n%12)*26,r.top+286+(n/12)*26,25,25));}
                 positions.push((r.left+12,r.top+258,312,26));
+                let rect=stats.and_then(|s|s.split('|').nth(59)).map(|s|s.split(',').filter_map(|v|v.parse::<i32>().ok()).collect::<Vec<_>>()).unwrap_or_default();
+                let grid_ok=rect.len()==4&&rect[2]>rect[0]+120&&rect[3]>rect[1]+20;
+                for n in 0..24 {if grid_ok {let col=n%12;let row=n/12;let x=rect[0]+col*(rect[2]-rect[0])/12;let y=rect[1]+row*(rect[3]-rect[1])/2;let xx=rect[0]+(col+1)*(rect[2]-rect[0])/12;let yy=rect[1]+(row+1)*(rect[3]-rect[1])/2;positions.push((origin.x+x,origin.y+y,xx-x,yy-y));}else{positions.push((r.left,r.top,1,1));}}
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -216,20 +223,20 @@ mod platform {
                 }
                 let hud_hidden=!ctrl_down&&cursor_ok&&cursor.x>=r.left+12&&cursor.x<r.left+324&&cursor.y>=r.top+94&&cursor.y<r.top+338;
                 let modal_hidden=!ctrl_down&&cursor_ok&&cursor.x>=cx&&cursor.x<cx+440&&cursor.y>=cy&&cursor.y<cy+ph;
-                let calibrating=stats.is_some_and(|s|s.split('|').nth(33)==Some("1"));
+                let calibrating=stats.is_some_and(|s|s.split('|').nth(34)==Some("1"));
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
                 let state_changed=self.visual.map(|v|v.0)!=Some(state);
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     if self.bars[i].is_null() {
-                        self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if !([5,9,10,16,17].contains(&i)||i>=18) {WS_EX_TRANSPARENT} else {0}, if !([5,9,10,16,17].contains(&i)||i>=18) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
+                        self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if !([5,9,10,16,17].contains(&i)||(18..=42).contains(&i)) {WS_EX_TRANSPARENT} else {0}, if !([5,9,10,16,17].contains(&i)||(18..=42).contains(&i)) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { complete=false; continue; }
                         if i>=11 {let _=SetWindowDisplayAffinity(self.bars[i],0x11);}
                         
                     }
                     let bar=self.bars[i];
-                    if (calibrating && (i==6 || (8..=14).contains(&i) || (16..=41).contains(&i))) || (!ctrl_down&&cursor_ok&&i>=4&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t) || (hud_hidden&&i>=15) || (modal_hidden&&(8..=10).contains(&i)) || ((18..=41).contains(&i)&&calibrating) || (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i>=43 && (!grid_ok || !ctrl_down || calibrating)) || (calibrating && (i==6 || (8..=14).contains(&i) || (16..=41).contains(&i))) || (!ctrl_down&&cursor_ok&&i>=4&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t) || (hud_hidden&&(15..=42).contains(&i)) || (modal_hidden&&(8..=10).contains(&i)) || ((18..=41).contains(&i)&&calibrating) || (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
