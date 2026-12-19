@@ -35,7 +35,7 @@ impl Worker {
                             if let Some(next)=vision::character_panel(&image){
                                 last_seen=Instant::now();
                                 tracked=Some(match tracked {
-                                    Some(old) if (old.0-next.0).abs()<=6 && (old.1-next.1).abs()<=6 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,
+                                    Some(old) if (old.0-next.0).abs()<=2 && (old.1-next.1).abs()<=2 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,
                                     Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>{let w=next.2.min(old.2+8);let h=(w as f64/vision::PANEL_RATIO).round() as i32;(next.0+(next.2-w)/2,next.1+(next.3-h)/2,w,h)},
                                     _=>next
                                 });
@@ -53,7 +53,7 @@ impl Worker {
                 };
                 if since.elapsed() >= Duration::from_secs(1) { fps = count as f64 / since.elapsed().as_secs_f64(); count=0; since=Instant::now(); }
                 if let Ok(mut slot) = output.lock() { *slot = Some(Sample { panel, latency, fps, status, changed }); }
-                std::thread::sleep(Duration::from_millis(33).saturating_sub(start.elapsed()));
+                std::thread::sleep(Duration::from_millis(if detect {16}else{33}).saturating_sub(start.elapsed()));
             }
         });
         Self { stop, latest, thread: Some(thread) }
@@ -153,12 +153,12 @@ impl Session {
         }
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None});
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
                 if let Some(s)=slot.take() { self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if !self.panel_open_pending {self.panel_message="Aucun candidat visuel détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
             }
         }
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None});
     }
 }
 #[cfg(test)]
