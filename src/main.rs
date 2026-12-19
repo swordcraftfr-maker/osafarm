@@ -125,7 +125,7 @@ impl eframe::App for App {
                 ui.separator();
             }
             if self.page==0 || self.page==1 {
-                ui.heading("Personnage");if ui.button("Actualiser les caractéristiques").clicked(){s.refresh_character();}ui.label(&s.ocr_status);for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(format!("{label} : {}",s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into())));} 
+                ui.heading("Personnage");if ui.add_enabled(s.target.is_some()&&!s.ocr_busy(),egui::Button::new("Actualiser les caractéristiques")).clicked(){s.refresh_character();}ui.label(&s.ocr_status);for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(format!("{label} : {}",s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into())));} 
                 if self.page==1 {
                     ui.horizontal(|ui| {ui.label("Nom (manuel)");ui.text_edit_singleline(&mut s.character.name);});
                 }
@@ -139,8 +139,24 @@ impl eframe::App for App {
                     ui::metric(&mut cols[1],"PA",&s.character.ap.map(|v|v.to_string()).unwrap_or("Inconnus".into()));
                     ui::metric(&mut cols[2],"PM",&s.character.mp.map(|v|v.to_string()).unwrap_or("Inconnus".into()));
                 });
-                ui.label("Données propres à cette session. OCR non implémenté.");
-            } else if self.page==2 {ui.heading("Test de détection du personnage");ui.label("Même lecture que Personnage, avec rectangle de diagnostic. Activez le jeu.");if ui.add_enabled(s.target.is_some(),egui::Button::new(if s.panel_test {"Masquer le diagnostic"}else{"Tester détection et OCR"})).clicked(){s.toggle_panel_test();}ui.label(&s.panel_message);ui.label("OCR Tesseract : nom et six caractéristiques.");if ui.button("Actualiser le personnage").clicked(){s.refresh_character();}ui.label(&s.ocr_status);}
+                ui.label("Nom et caractéristiques lus par OCR. Niveau, XP, PV, PA et PM restent à intégrer.");
+            } else if self.page==2 {
+                ui.heading("Diagnostic visuel");
+                ui.label("Activez le jeu. Ouvrez C manuellement pour contrôler le rectangle, ou lancez une lecture complète.");
+                ui.add_space(8.0);
+                if ui.add_enabled(s.target.is_some(),egui::Button::new(if s.panel_test {"Masquer le rectangle"}else{"Afficher le rectangle"})).clicked(){s.toggle_panel_test();}
+                ui.label(&s.panel_message);
+                if let Some((x,y,w,h))=s.panel_geometry(){ui.label(format!("Position : {x}, {y} | Dimensions : {w} × {h}"));if h>0{ui.label(format!("Ratio : {:.3} / référence 0.584",w as f64/h as f64));}}
+                ui.separator();
+                ui.heading("Test de lecture OCR");
+                ui.label("Tesseract 5.5.0 • Nom et six caractéristiques");
+                if ui.add_enabled(s.target.is_some()&&!s.ocr_busy(),egui::Button::new("Tester la lecture complète")).clicked(){s.test_character_ocr();}
+                ui.label(if s.ocr_status.is_empty(){"Aucune lecture effectuée"}else{&s.ocr_status});
+                ui.label(format!("Caractéristiques disponibles : {}/6",s.character.stats.iter().filter(|v|v.is_some()).count()));
+                egui::Grid::new("ocr_diagnostic_values").striped(true).show(ui,|ui|{
+                    for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(*label);ui.label(s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into()));ui.end_row();}
+                });
+            }
             else if self.page==9 {self.shortcuts.ui(ui);}
             else if self.page==10 {s.input.ui(ui,s.target);}
             else {ui.label("Module non implémenté.");}
