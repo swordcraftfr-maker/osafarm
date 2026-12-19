@@ -1,4 +1,4 @@
-# OsaFarm 0.5.5
+# OsaFarm 0.5.6
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -40,3 +40,5 @@ Version 0.5.3 : destinataire HWND sous le point au moment du clic, coordonnées 
 Version 0.5.4 : modes premier plan, arrière-plan strict (messages vers descendants HWND même masqués), activation temporaire (SendInput avec consentement et tentative de restauration du focus). Fenêtre minimisée refusée. Compilation et réaction du jeu non vérifiées.
 
 Version 0.5.5 : test clavier I en arrière-plan, PostMessage ou SendMessage, délai 3 secondes et F8. Réaction et compilation à vérifier.
+
+Version 0.5.6 : clavier ciblé via les dernières coordonnées souris, recherche HWND enfant et essai WM_CHAR séparé. Compilation et réaction non vérifiées.
