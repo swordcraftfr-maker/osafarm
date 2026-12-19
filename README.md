@@ -20,6 +20,8 @@ Sur la carte, l’engagement attend deux captures concordantes avant le premier 
 
 Pour un F1 lent, comparez `ACTION F1` avec `F1 PHASE_CHANGED` (tour actif observé et délai depuis le dernier envoi accepté), ou cherchez `F1 UNCONFIRMED` (placement toujours visible après le dernier délai). Ces lignes distinguent un envoi Win32 d’un changement d’écran ; elles ne mesurent pas un temps de réponse garanti.
 
+Pour un sort muet, comparez `INVOCATION SELECT`, `INVOCATION SCAN` et `INVOCATION TARGET` ou `INVOCATION NO TARGET`. La recherche peut cliquer une case confirmée dès la première capture exploitable après 180 ms ; elle continue jusqu’à la capture suivant 900 ms si aucune case n’est confirmée. Un clic transmis ne confirme pas l’apparition de la créature.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.

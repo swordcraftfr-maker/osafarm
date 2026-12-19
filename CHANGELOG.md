@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Invocation : détection d'un aperçu valide à partir de 180 ms, sans attendre systématiquement 800 ms. Sans cible confirmée, les captures suivantes sont évaluées jusqu'à 900 ms avant de passer au sort suivant ; le journal indique le délai et n'annonce pas une invocation réussie au seul envoi du clic.
 - Placement : le journal sépare l'envoi F1, l'apparition d'un tour actif stable et un placement toujours visible après la troisième tentative. La cadence et le plafond existants sont conservés ; la transition visuelle ne prouve pas à elle seule que le jeu a traité la touche.
 - Engagement : clic uniquement sur un candidat retrouvé sur deux captures de carte consécutives. Après 4 s sans combat détecté, un seul essai de secours sur un autre groupe stable ; arrêt si ce second clic n'est pas confirmé ou si l'envoi est refusé. Le journal distingue envoi, confirmation visuelle et expiration ; le compteur repart à zéro après un combat reconnu.
 - Analyse des groupes : Z exige une capture qui confirme la carte hors combat, pas seulement une capture réussie. Une image grisée ou un résultat n'autorise pas l'envoi ; si la carte n'est plus confirmée pendant le maintien, la touche est relâchée sans redémarrer la demande.

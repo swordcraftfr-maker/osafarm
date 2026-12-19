@@ -219,6 +219,8 @@ enum DecisionCommand { #[default] None, ToggleEngagement, ConfirmEnd }
 enum CombatInput<'a> { Key(&'a str), Click(i32,i32) }
 const COMBAT_CAPTURE_PERIOD: Duration = Duration::from_millis(250);
 const READY_RETRY_PERIOD: Duration = Duration::from_millis(750);
+const INVOCATION_FIRST_SCAN: Duration = Duration::from_millis(180);
+const INVOCATION_PREVIEW_TIMEOUT: Duration = Duration::from_millis(900);
 const ENGAGEMENT_TIMEOUT: Duration = Duration::from_secs(4);
 const ENGAGEMENT_MAX_ATTEMPTS: usize = 2;
 
@@ -867,13 +869,21 @@ impl Session {
     fn resolve_invocation(&mut self, h:isize, image:&eframe::egui::ColorImage,
                           send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
         let Some((at,slot,before))=self.invocation_pending.take() else {return;};
-        if at.elapsed()<Duration::from_millis(800) {
+        let elapsed=at.elapsed();
+        if elapsed<INVOCATION_FIRST_SCAN {
             self.invocation_pending=Some((at,slot,before));
             return;
         }
-        if let Some((x,y))=crate::combat_vision::summon_target(&before,image,|report| {
-            self.log_event(&format!("INVOCATION SCAN slot={} {report}",slot+1));
-        }) {
+        let mut diagnostic=None;
+        let target=crate::combat_vision::summon_target(&before,image,|report|diagnostic=Some(report.to_owned()));
+        if target.is_none() && elapsed<INVOCATION_PREVIEW_TIMEOUT {
+            self.invocation_pending=Some((at,slot,before));
+            return;
+        }
+        if let Some(report)=diagnostic {
+            self.log_event(&format!("INVOCATION SCAN slot={} elapsed_ms={} {report}",slot+1,elapsed.as_millis()));
+        }
+        if let Some((x,y))=target {
             let result=send(&self.input,h,CombatInput::Click(x,y));
             let result=self.record_send(result);
             self.log_event(&format!("INVOCATION TARGET slot={} x={} y={} sent={}",slot+1,x,y,result.is_ok()));
@@ -881,7 +891,7 @@ impl Session {
         } else {
             self.invocation_no_target=Some(slot);
             self.farm_notice=format!("Invocation {} : aucune case bleue valide",slot+1);
-            self.log_event(&format!("INVOCATION NO TARGET slot={}",slot+1));
+            self.log_event(&format!("INVOCATION NO TARGET slot={} elapsed_ms={}",slot+1,elapsed.as_millis()));
         }
     }
     fn observe_placement(&mut self, placement: bool) -> bool {
@@ -1204,6 +1214,25 @@ mod tests {
         tick(&mut s,ActionLabel::EndTurn);
         tick(&mut s,ActionLabel::EndTurn);
         assert_eq!(*sent.borrow(),[profile.spell_key(0),profile.spell_key(1),profile.spell_key(0)]);
+    }
+
+    #[test]
+    fn invocation_waits_for_blue_and_clicks_before_the_deadline() {
+        let mut s=Session::new(1);
+        let (before,after)=crate::combat_vision::tests::invocation_frames();
+        let calls=std::cell::Cell::new(0);
+        let send=|_:&crate::input::Diagnostic,_:isize,action:CombatInput<'_>|{
+            assert!(matches!(action,CombatInput::Click(640,360)));
+            calls.set(calls.get()+1);
+            Ok(())
+        };
+        s.invocation_pending=Some((Instant::now()-INVOCATION_FIRST_SCAN,0,before.clone()));
+        s.resolve_invocation(1,&before,&send);
+        assert_eq!(calls.get(),0);
+        assert!(s.invocation_pending.is_some());
+        s.resolve_invocation(1,&after,&send);
+        assert_eq!(calls.get(),1);
+        assert!(s.invocation_pending.is_none());
     }
 
     #[test]
