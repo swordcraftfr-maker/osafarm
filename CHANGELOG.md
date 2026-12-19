@@ -206,3 +206,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.11
 - Séparation des commandes de diagnostic visuel et de lecture OCR.
+
+## 0.9.0
+- Première analyse des groupes via Z et bouton HUD Combat auto (observation).
