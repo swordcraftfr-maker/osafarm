@@ -115,3 +115,6 @@ Détection par composantes connexes sous-échantillonnées, filtrage souple des 
 
 ## Etat v0.7.3
 Capture GDI écran limitée à la zone client active, plutôt que DC de fenêtre potentiellement obsolète. Pas de capture arrière-plan dans ce mode.
+
+## Etat v0.7.4
+Stabilisation temporelle du candidat et SetWindowDisplayAffinity sur les quatre bordures. Exclusion non garantie selon le mode de capture. Limites extérieures encore à affiner.
