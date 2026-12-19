@@ -1,4 +1,4 @@
-# OsaFarm 0.4.1
+# OsaFarm 0.4.2
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -17,3 +17,5 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 Chaque session possede sa fenetre, son worker de capture et son personnage en memoire. Le nom est editable manuellement ; les autres statistiques restent inconnues sans OCR. Seule la session selectionnee affiche son overlay. Les sessions ne sont pas sauvegardees. Compilation 0.4.0 a confirmer.
 
 Version 0.4.1 : cartes de session, creation explicite et confirmation de fermeture. Compilation a confirmer.
+
+Version 0.4.2 : commandes de capture cliquables sur le bandeau de la session selectionnee. Bandeau visible au survol. Compilation et clics Windows a verifier.
