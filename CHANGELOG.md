@@ -84,3 +84,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.5.5
 - Test clavier I en arrière-plan, sans modification du moteur de clic.
+
+## 0.5.6
+- Routage clavier selon les coordonnées souris et test WM_CHAR distinct.
