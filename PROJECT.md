@@ -139,3 +139,6 @@ MonitorFromWindow et EnumDisplaySettingsW déterminent la fréquence nominale. C
 
 ## Etat v0.7.11
 Filtre chromatique privilégiant des canaux rouge et vert proches, pour distinguer le panneau du décor cyan ; fermeture locale des interruptions du masque. Reconnaissance par motif toujours à développer.
+
+## Etat v0.7.12
+Ancrage heuristique du bandeau par couleur, transition supérieure, texte clair et occupation interne ; dimensions déduites du ratio. Pas de reconnaissance textuelle ni de template matching à ce stade.
