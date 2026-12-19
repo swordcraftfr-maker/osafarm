@@ -151,3 +151,12 @@ pub fn victory_visible(image:&egui::ColorImage)->bool{
  }
  false
 }
+
+// Require the actual result title, not just a gold object.
+pub fn victory_text(image:&egui::ColorImage)->bool{
+ let [w,h]=image.size;let (x0,x1,y0,y1)=(w/8,w*7/8,h/12,h*4/5);
+ if x1<=x0||y1<=y0{return false;}
+ let mut data=format!("P5\n{} {}\n255\n",x1-x0,y1-y0).into_bytes();
+ for y in y0..y1{for x in x0..x1{let c=image.pixels[y*w+x];data.push(if c.r()>200&&c.g()>190&&c.b()>150{0}else{255});}}
+ crate::character_ocr::read(&data,false,"11").map(|s|s.split(|c:char|!c.is_alphabetic()).any(|word|word.eq_ignore_ascii_case("VICTOIRE"))).unwrap_or(false)
+}
