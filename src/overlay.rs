@@ -30,7 +30,7 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {4=>0xff10151f,5=>if state==State::Running {0xff26343b} else {0xff186957},6=>if state==State::Running {0xff644d23} else {0xff26343b},7=>if state==State::Stopped {0xff26343b} else {0xff703039},_=>0xff48d9b0});
+        pixels.fill(match i {4=>0xff10151f,5=>if state==State::Running {0xff26343b} else {0xff186957},6=>if state==State::Running {0xff644d23} else {0xff26343b},7=>if state==State::Stopped {0xff26343b} else {0xff703039},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if i>=5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -109,7 +109,7 @@ mod platform {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
-                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !(i>=5 && state_changed) { continue; }
+                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed { continue; }
                     if !present(bar,i,x,y,w,t,state,seconds) { complete=false; continue; }
                     if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { complete=false; continue; }
                     self.geometry[i] = Some((x,y,w,t));
