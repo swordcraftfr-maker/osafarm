@@ -8,7 +8,7 @@ struct Worker {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 impl Worker {
-    fn start(target: isize) -> Self {
+    fn start(target: isize, detect:bool) -> Self {
         use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
         let stop = Arc::new(AtomicBool::new(false));
         let latest = Arc::new(Mutex::new(None));
@@ -27,7 +27,7 @@ impl Worker {
                 let mut panel=None;
                 let status = match result {
                     Ok(image) => {
-                        panel=vision::character_panel(&image);
+                        if detect {panel=vision::character_panel(&image);}
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
                         for p in image.pixels.iter().step_by(16) { p.to_array().hash(&mut hash); }
                         let h = hash.finish();
@@ -64,6 +64,9 @@ pub struct Character {
 }
 pub struct Session {
     panel:Option<vision::PanelRect>,
+    pub panel_test:bool,
+    panel_open_pending:bool,
+    pub panel_message:String,
     focus_paused: bool,
     elapsed: Duration,
     started: Option<Instant>,
@@ -80,7 +83,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { panel:None, focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -94,10 +97,15 @@ impl Session {
         }
     }
     pub fn start(&mut self) {
-        if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
+        if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h,self.panel_test)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
     pub fn pause(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
-    pub fn stop(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn stop(&mut self) { self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn toggle_panel_test(&mut self){
+        if self.panel_test {self.panel_test=false;self.panel_open_pending=false;self.panel=None;self.panel_message="Test arrêté".into();}
+        else if self.target.is_some(){self.panel_test=true;self.panel_open_pending=true;self.panel_message="Activez le jeu (panneau C fermé avant le test)".into();}
+        if let Some(h)=self.target {if self.running(){self.worker=Some(Worker::start(h,self.panel_test));}}
+    }
     pub fn tick(&mut self, selected:bool) {
         self.input.tick(self.target,selected);
 
@@ -120,12 +128,21 @@ impl Session {
             self.focus_paused=false;
             self.start();
         }
+        if selected && !inactive && self.panel_test {
+            if let Some(h)=self.target {
+                if self.panel_open_pending {
+                    self.panel_open_pending=false;
+                    self.panel_message=match self.input.open_character(h){Ok(())=>"C envoyé ; recherche du panneau".into(),Err(e)=>format!("{e} ; ouvrez C manuellement")};
+                }
+                if !self.running(){self.start();}
+            }
+        }
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.running() && !inactive {self.panel}else{None});
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None});
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
-                if let Some(s)=slot.take() { self.panel=s.panel; self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
+                if let Some(s)=slot.take() { self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if self.panel_message.starts_with("Panneau détecté") {self.panel_message="Panneau non détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
             }
         }
     }
