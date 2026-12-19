@@ -151,3 +151,6 @@ Correction E0433 signalée sous Windows : import eframe::egui dans character_ocr
 
 ## Etat v0.8.2
 HUD natif GDI en grille, pictogrammes dessinés sans dépendance ; zones OCR élargies, calibration à confirmer.
+
+## Etat v0.8.3
+Commande HUD sans activation, actualisation uniquement jeu actif et sans OCR en cours. Pictogrammes via polices système ; rendu et correspondance des glyphes à vérifier.
