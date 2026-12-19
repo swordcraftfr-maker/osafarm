@@ -73,9 +73,9 @@ mod platform {
                 SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();let mut rect=RECT{left:xx,top:yy+49,right:xx+92,bottom:yy+70};DrawTextW(dc,label.as_ptr(),label.len() as i32,&mut rect,DT_CENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
                 SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();let mut rect=RECT{left:xx,top:yy+29,right:xx+92,bottom:yy+49};DrawTextW(dc,value.as_ptr(),value.len() as i32,&mut rect,DT_CENTER|DT_SINGLELINE);
             }
-            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="COMBAT AUTOMATIQUE".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().collect();let mut rect=RECT{left:12,top:234,right:300,bottom:260};DrawTextW(dc,msg.as_ptr(),msg.len() as i32,&mut rect,DT_WORDBREAK|DT_END_ELLIPSIS);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
+            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="ANALYSE DES GROUPES".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().collect();let mut rect=RECT{left:12,top:234,right:300,bottom:260};DrawTextW(dc,msg.as_ptr(),msg.len() as i32,&mut rect,DT_WORDBREAK|DT_END_ELLIPSIS);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
         }
-        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.ends_with("|1")){"Annuler le combat auto"}else{"Lancer le combat auto"}}else{"Actualiser"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
+        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.ends_with("|1")){"Annuler l’analyse"}else{"Analyser les groupes"}}else{"Actualiser"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -156,14 +156,14 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 18], geometry: [Option<(i32,i32,i32,i32)>; 18], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
+    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 18], geometry: [Option<(i32,i32,i32,i32)>; 18], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 18], geometry: [None; 18], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
+        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 18], geometry: [None; 18], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
-            unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 18]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
+            unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } for &h in &self.group_bars{ShowWindow(h,SW_HIDE);} }
+            self.group_signature.clear();self.geometry = [None; 18]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
@@ -178,7 +178,7 @@ mod platform {
                 result
             }
         }
-        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>,stats:Option<&str>) {
+        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>,stats:Option<&str>,groups:&[crate::farming::Group]) {
             unsafe {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
@@ -230,16 +230,32 @@ mod platform {
                     self.geometry[i] = Some((x,y,w,t));
                     changed=true;
                 }
+                let signature:Vec<_>=groups.iter().take(20).map(|g|(g.x+origin.x,g.y+origin.y,g.width,g.height,g.level>0&&g.xp>0)).collect();
+                if signature!=self.group_signature {self.group_signature=signature;
+                for &bar in &self.group_bars {DestroyWindow(bar);} self.group_bars.clear();
+                if ClientToScreen(h,&mut origin)!=0 {
+                    for (n,g) in groups.iter().take(20).enumerate(){
+                        let x=origin.x+g.x-g.width/2;let y=origin.y+g.y;
+                        let good=g.level>0&&g.xp>0;
+                        let color=if good&&n==0{0x00ffd065}else if good{0x0048d9b0}else{0x00ffa52e};
+                        let colorref=((color&255)<<16)|(color&0xff00)|((color>>16)&255);
+                        for (xx,yy,ww,hh) in [(x,y,g.width,3),(x,y+g.height-3,g.width,3),(x,y,3,g.height),(x+g.width-3,y,3,g.height)]{
+                            let bar=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT,class.as_ptr(),std::ptr::null(),WS_POPUP,xx,yy,ww,hh,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
+                            if !bar.is_null(){let _=SetWindowDisplayAffinity(bar,0x11);let _=present(bar,if good{0}else{11},xx,yy,ww,hh,if n==0{State::Paused}else{State::Running},0,None,None,None);let _=colorref;SetWindowPos(bar,HWND_TOPMOST,xx,yy,ww,hh,SWP_NOACTIVATE|SWP_SHOWWINDOW);self.group_bars.push(bar);}
+                        }
+                    }
+                }
+                }
                 if complete { self.visual=Some((state,seconds)); self.notice=notice.map(str::to_owned);self.panel=panel;self.stats=stats.map(str::to_owned); }
                 if changed { let _=DwmFlush(); }
             }
         }
     }
-    impl Drop for Outline { fn drop(&mut self) { unsafe { for h in self.bars { if !h.is_null() { DestroyWindow(h); } } } } }
+    impl Drop for Outline { fn drop(&mut self) { unsafe { for h in self.bars { if !h.is_null() { DestroyWindow(h); } } for &h in &self.group_bars{DestroyWindow(h);} } } }
 }
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>,_:Option<&str>) {} pub fn command(&mut self)->Option<super::Command> {None} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>,_:Option<&str>,_:&[crate::farming::Group]) {} pub fn command(&mut self)->Option<super::Command> {None} }
 }
 pub use platform::Outline;
