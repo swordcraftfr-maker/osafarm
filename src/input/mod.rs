@@ -25,6 +25,8 @@ impl Default for Diagnostic {
 }
 impl Diagnostic {
     pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,w)|root==h&&keyboard_recipient_valid(h,w))}
+    pub fn emergency_pressed(&self)->bool {emergency()}
     pub fn open_keyboard_prompt(&mut self){if self.keyboard_valid.is_none(){self.keyboard_prompt=true;}}
     pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
