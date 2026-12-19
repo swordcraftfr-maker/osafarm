@@ -10,18 +10,25 @@ pub struct Diagnostic {
     pending:Option<(Instant,isize,Method,Action,i32,i32)>,
     log:Vec<String>,
     notice:Option<(Instant,String)>,
+    armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None} }
+    fn default()->Self { Self {method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
-    pub fn cancel(&mut self) { if self.pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn cancel(&mut self) { self.armed=false; if self.pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn notice(&self)->Option<String> {
         if let Some((at,_,m,_,x,y))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
         self.notice.as_ref().filter(|(at,_)|*at>Instant::now()).map(|(_,s)|s.clone())
     }
+    pub fn marker(&self)->Option<(i32,i32)> {self.pending.map(|(_,_,_,_,x,y)|(x,y))}
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
-        if !selected || emergency() {self.cancel();return;}
+        let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
+        if !selected || emergency() {self.armed=false;self.cancel();return;}
+        if pressed && self.armed && self.pending.is_none() {
+            self.armed=false;
+            if let Some(h)=target {if let Some((x,y))=cursor_target(h) {self.x=x;self.y=y;self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,x,y));} else {self.log.push("Curseur hors de la cible active".into());}}
+        }
         if let Some((at,h,m,a,x,y))=self.pending {
             if target!=Some(h) {self.cancel();return;}
             if Instant::now()>=at {
@@ -48,15 +55,26 @@ impl Diagnostic {
         });
         ui.horizontal(|ui| {ui.label("X client");ui.add(egui::DragValue::new(&mut self.x));ui.label("Y client");ui.add(egui::DragValue::new(&mut self.y));});
         if self.method==Method::Physical {ui.checkbox(&mut self.vm,"Je confirme être dans une VM : la souris de cette session sera déplacée.");}
+        ui.label("Armez le test, placez la souris dans le jeu, puis appuyez sur ² (ou F9).");
+        if ui.add_enabled(target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm),egui::Button::new(if self.armed {"Désarmer"} else {"Armer le raccourci"})).clicked(){self.armed=!self.armed;}
+        if self.armed {ui.label("Test armé : ² / F9");}
         let enabled=target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm);
         if ui.add_enabled(enabled,egui::Button::new("Tester dans 3 secondes")).clicked() {
-            if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y));}
+            self.armed=false; if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y));}
         }
         if let Some((at,..))=self.pending {ui.label(format!("Test dans {:.1} s — F8 pour annuler",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler").clicked(){self.cancel();}}
         ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
         egui::ScrollArea::vertical().max_height(240.0).show(ui,|ui|{for line in self.log.iter().rev(){ui.label(line);}});
     }
 }
+#[cfg(windows)]
+fn test_key()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse::*; let k=MapVirtualKeyW(0x29,3); GetAsyncKeyState(k as i32)<0 || GetAsyncKeyState(0x78)<0}}
+#[cfg(not(windows))]
+fn test_key()->bool {false}
+#[cfg(windows)]
+fn cursor_target(target:isize)->Option<(i32,i32)> {unsafe {use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ScreenToClient,UI::WindowsAndMessaging::*};let h=target as HWND;let mut p:POINT=std::mem::zeroed();let mut r:RECT=std::mem::zeroed();if GetForegroundWindow()!=h || GetCursorPos(&mut p)==0 || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || ScreenToClient(h,&mut p)==0 || GetClientRect(h,&mut r)==0 || p.x<0 || p.y<0 || p.x>=r.right || p.y>=r.bottom {None}else{Some((p.x,p.y))}}}
+#[cfg(not(windows))]
+fn cursor_target(_:isize)->Option<(i32,i32)>{None}
 #[cfg(windows)]
 fn emergency()->bool {unsafe {windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x77)<0}}
 #[cfg(not(windows))]
