@@ -39,17 +39,19 @@ mod platform {
             let mut values=Vec::new();for line in parts.iter().skip(1){for v in line.split_whitespace().skip(1).step_by(2){values.push(v);}}
             for n in 0..6 {let xx=10+(n%2) as i32*146;let yy=43+(n/2) as i32*49;
                 for py in yy..yy+43 {for px in xx..xx+140 {pixels[(py*w+px) as usize]=0xff253244;}}
-                let glyphs=["\u{2665}","\u{E8EC}","\u{E945}","\u{E9CA}","\u{E8BE}","\u{E708}"];
-                let face:Vec<u16>=(if n==0 {"Segoe UI Symbol"}else{"Segoe MDL2 Assets"}).encode_utf16().chain(Some(0)).collect();
-                let font=CreateFontW(-23,0,0,0,400,0,0,0,1,0,0,4,0,face.as_ptr());
+                // Original elemental line icons, antialiased by 4x coverage.
+                let paths: &[&[(i32,i32)]] = &[&[(12,21),(3,12),(2,8),(4,4),(8,3),(12,7),(16,3),(20,4),(22,8),(21,12),(12,21)],&[(12,22),(12,3),(-1,-1),(12,9),(7,7),(5,3),(10,5),(12,9),(-1,-1),(12,14),(17,12),(19,8),(14,10),(12,14),(-1,-1),(12,19),(7,17),(5,13),(10,15),(12,19)],&[(12,2),(13,8),(17,5),(21,13),(20,18),(16,22),(8,22),(4,18),(3,13),(8,7),(8,13),(12,9),(12,2),(-1,-1),(12,21),(9,17),(12,13),(15,17),(12,21)],&[(12,2),(5,11),(3,15),(4,19),(8,22),(16,22),(20,19),(21,15),(19,11),(12,2),(-1,-1),(7,15),(7,18),(10,19)],&[(12,12),(7,12),(3,9),(3,5),(6,3),(10,4),(12,9),(14,4),(18,3),(21,6),(20,10),(15,12),(20,14),(21,18),(18,21),(14,20),(12,15),(10,20),(6,21),(3,18),(4,14),(9,12),(12,12),(-1,-1),(12,15),(12,23)],&[(18,3),(13,4),(9,8),(8,13),(10,17),(14,19),(20,17),(17,21),(11,22),(5,19),(2,13),(4,7),(10,3),(18,3),(-1,-1),(19,5),(19,11),(-1,-1),(16,8),(22,8)]];
                 GdiFlush();
-                if !font.is_null(){
-                    let prev=SelectObject(dc,font);SetBkMode(dc,TRANSPARENT as i32);
-                    let c=colors[n];SetTextColor(dc,((c&255)<<16)|(c&0xff00)|((c>>16)&255));
-                    let glyph:Vec<u16>=glyphs[n].encode_utf16().collect();
-                    TextOutW(dc,xx+5,yy+9,glyph.as_ptr(),glyph.len() as i32);
-                    SelectObject(dc,prev);DeleteObject(font);GdiFlush();
-                }
+                for iy in 0..24 {for ix in 0..24 {
+                    let mut coverage=0u32;
+                    for sy in 0..4 {for sx in 0..4 {
+                        let px=ix as f32+(sx as f32+0.5)/4.0;let py=iy as f32+(sy as f32+0.5)/4.0;
+                        if paths[n].windows(2).any(|seg|{let (a,b)=(seg[0],seg[1]);if a.0<0||b.0<0{return false;}let (ax,ay)=(a.0 as f32,a.1 as f32);let (dx,dy)=(b.0 as f32-ax,b.1 as f32-ay);let q=((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy).max(0.001);let q=q.clamp(0.0,1.0);(px-ax-q*dx).powi(2)+(py-ay-q*dy).powi(2)<=1.15}){coverage+=1;}
+                    }}
+                    let index=((yy+9+iy)*w+xx+4+ix) as usize;let bg=pixels[index];let fg=colors[n];let mut out=0xff000000;
+                    for shift in [0,8,16]{out|=((((bg>>shift)&255)*(16-coverage)+((fg>>shift)&255)*coverage)/16)<<shift;}
+                    pixels[index]=out;
+                }}
             }
             SetBkMode(dc,TRANSPARENT as i32);
             let font=CreateFontW(-17,0,0,0,600,0,0,0,1,0,0,0,0,std::ptr::null());
