@@ -1,44 +1,38 @@
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
-    unsafe extern "system" fn paint_proc(bar: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-        if msg == WM_PAINT {
-            let i = GetWindowLongPtrW(bar,GWLP_USERDATA);
-            let mut bounds: RECT = std::mem::zeroed();
-            GetClientRect(bar,&mut bounds);
-            let w=bounds.right; let t=bounds.bottom;
-                    let mut ps: PAINTSTRUCT = std::mem::zeroed();
-                    let dc=BeginPaint(bar,&mut ps);
-                    if !dc.is_null() {
-                        let brush=CreateSolidBrush(if i==4 { 0x001f1510 } else { 0x00b0d948 });
-                        if !brush.is_null() {
-                            let rect=RECT{left:0,top:0,right:w,bottom:t};
-                            FillRect(dc,&rect,brush);
-                            DeleteObject(brush);
-                        }
-                        if i==4 {
-                            let accent=CreateSolidBrush(0x00b0d948);
-                            if !accent.is_null() {
-                                let mark=RECT{left:0,top:0,right:4,bottom:t};
-                                FillRect(dc,&mark,accent);
-                                let diamond=[POINT{x:18,y:7},POINT{x:27,y:16},POINT{x:18,y:25},POINT{x:9,y:16}];
-                                let old=SelectObject(dc,accent);
-                                Polygon(dc,diamond.as_ptr(),4);
-                                SelectObject(dc,old);
-                                DeleteObject(accent);
-                            }
-                            SetBkMode(dc,TRANSPARENT as i32);
-                            SetTextColor(dc,0x00f7ede5);
-                            let text: Vec<u16>="OSAFARM".encode_utf16().collect();
-                            TextOutW(dc,36,8,text.as_ptr(),text.len() as i32);
-                        }
-                        EndPaint(bar,&ps);
-                    }
-            return 0;
+    use windows_sys::Win32::Graphics::Dwm::DwmFlush;
+    unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32) -> bool {
+        let dc=CreateCompatibleDC(std::ptr::null_mut());
+        if dc.is_null() { return false; }
+        let mut info: BITMAPINFO=std::mem::zeroed();
+        info.bmiHeader.biSize=std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth=w;
+        info.bmiHeader.biHeight=-t;
+        info.bmiHeader.biPlanes=1;
+        info.bmiHeader.biBitCount=32;
+        let mut bits=std::ptr::null_mut();
+        let bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&mut bits,std::ptr::null_mut(),0);
+        if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
+        let old=SelectObject(dc,bitmap);
+        let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
+        pixels.fill(if i==4 {0xff10151f} else {0xff48d9b0});
+        if i==4 {
+            for yy in 0..t { for xx in 0..w {
+                if xx<4 || (xx-18).abs()+(yy-16).abs()<=8 { pixels[(yy*w+xx) as usize]=0xff48d9b0; }
+            }}
+            SetBkMode(dc,TRANSPARENT as i32);
+            SetTextColor(dc,0x00f7ede5);
+            let text:Vec<u16>="OSAFARM".encode_utf16().collect();
+            TextOutW(dc,36,8,text.as_ptr(),text.len() as i32);
+            GdiFlush();
+            for p in pixels { *p |= 0xff000000; }
         }
-        if msg == WM_ERASEBKGND { return 1; }
-        if msg == WM_NCHITTEST { return HTTRANSPARENT as LRESULT; }
-        DefWindowProcW(bar,msg,wp,lp)
+        let dest=POINT{x,y}; let src=POINT{x:0,y:0}; let size=SIZE{cx:w,cy:t};
+        let blend=BLENDFUNCTION{BlendOp:0,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:1};
+        let ok=UpdateLayeredWindow(bar,std::ptr::null_mut(),&dest,&size,dc,&src,0,&blend,ULW_ALPHA)!=0;
+        SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
+        ok
     }
     pub struct Outline { bars: [HWND; 5], geometry: [Option<(i32,i32,i32,i32)>; 5] }
     impl Default for Outline {
@@ -57,33 +51,30 @@ mod platform {
                 if IsWindow(h)==0 || IsIconic(h)!=0 || IsWindowVisible(h)==0 || GetWindowRect(h,&mut r)==0 { self.hide(); return; }
                 let w=r.right-r.left; let t=r.bottom-r.top;
                 if w<8 || t<8 { self.hide(); return; }
-                let class: Vec<u16> = "OsaFarmOverlay".encode_utf16().chain(Some(0)).collect();
-                let mut wc: WNDCLASSW = std::mem::zeroed();
-                wc.lpfnWndProc=Some(paint_proc);
-                wc.lpszClassName=class.as_ptr();
-                RegisterClassW(&wc);
+                let class: Vec<u16> = "STATIC".encode_utf16().chain(Some(0)).collect();
                 let logo_fits = w >= 180 && t >= 80;
                 let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,156,32)];
                 let mut cursor: POINT = std::mem::zeroed();
                 let cursor_ok = GetCursorPos(&mut cursor)!=0;
+                let mut changed=false;
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     if self.bars[i].is_null() {
                         self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW, class.as_ptr(), std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { continue; }
-                        SetWindowLongPtrW(self.bars[i],GWLP_USERDATA,i as isize);
-                        SetLayeredWindowAttributes(self.bars[i],0,255,LWA_ALPHA);
+                        
                     }
                     let bar=self.bars[i];
                     if i==4 && (!logo_fits || (cursor_ok && cursor.x>=x-8 && cursor.x<x+w+8 && cursor.y>=y-8 && cursor.y<y+t+8)) {
-                        if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); }
+                        if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
                     if self.geometry[i] == Some((x,y,w,t)) { continue; }
+                    if !present(bar,i,x,y,w,t) { continue; }
                     if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { continue; }
                     self.geometry[i] = Some((x,y,w,t));
-                    InvalidateRect(bar,std::ptr::null(),0);
-                    UpdateWindow(bar);
+                    changed=true;
                 }
+                if changed { let _=DwmFlush(); }
             }
         }
     }
