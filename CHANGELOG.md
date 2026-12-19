@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6
+- Maintien de Ctrl pour conserver le bandeau visible au survol.
+- Indication clavier sous le chronometre.
+- Validation Windows en attente.
+
+
 ## 0.4.5
 - Bouton lecture/pause contextuel unique sur overlay.
 - Arret complet conserve dans interface principale.
