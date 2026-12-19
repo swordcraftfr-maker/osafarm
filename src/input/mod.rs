@@ -458,7 +458,3 @@ fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
 #[cfg(not(windows))]
 fn character_key(_:isize,_:isize,_:usize)->Result<(),String>{Err("Windows requis".into())}
 
-#[cfg(windows)]
-pub fn manual_z_down()->bool{unsafe{windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x5a)<0}}
-#[cfg(not(windows))]
-pub fn manual_z_down()->bool{false}
