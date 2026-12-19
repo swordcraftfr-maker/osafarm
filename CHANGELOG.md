@@ -275,3 +275,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.6
 - Détection multi-échelle du résultat et diagnostic du verrou.
+
+## 0.11.7
+- HUD farming compact et récupération manuelle du verrou de combat.
