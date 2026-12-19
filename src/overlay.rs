@@ -1,13 +1,14 @@
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
-    pub struct Outline { bars: [HWND; 5] }
+    pub struct Outline { bars: [HWND; 5], geometry: [Option<(i32,i32,i32,i32)>; 5] }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 5] } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 5], geometry: [None; 5] } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
+            self.geometry = [None; 5];
         }
         pub fn update(&mut self, target: Option<isize>) {
             unsafe {
@@ -30,10 +31,12 @@ mod platform {
                     }
                     let bar=self.bars[i];
                     if i==4 && (!logo_fits || (cursor_ok && cursor.x>=x-8 && cursor.x<x+w+8 && cursor.y>=y-8 && cursor.y<y+t+8)) {
-                        ShowWindow(bar, SW_HIDE);
+                        if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); }
                         continue;
                     }
-                    SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+                    if self.geometry[i] == Some((x,y,w,t)) { continue; }
+                    if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { continue; }
+                    self.geometry[i] = Some((x,y,w,t));
                     let dc=GetDC(bar);
                     if !dc.is_null() {
                         let brush=CreateSolidBrush(if i==4 { 0x001f1510 } else { 0x00b0d948 });
