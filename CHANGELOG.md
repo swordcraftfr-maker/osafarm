@@ -143,3 +143,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.3
 - Capture de la zone client visible pour diagnostiquer le suivi du panneau.
+
+## 0.7.4
+- Stabilisation du contour et tentative d'exclusion des bordures de la capture écran.
