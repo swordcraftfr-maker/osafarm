@@ -186,3 +186,5 @@ Version 0.11.13 : délai minimal de cinq secondes après Échap transmis, repris
 Version 0.12.0 : huit boutons Inv. ON/OFF sur le HUD, sélection indépendante par session. Configuration uniquement ; aucun lancement de sort automatique.
 
 Version 0.12.1 : 24 emplacements et raccourcis issus du profil existant, sélection par session. Aucun envoi automatique.
+
+Version 0.12.2 : grille compacte, calibration F9 aux deux coins, miniatures capturées en mémoire. F8 annule.
