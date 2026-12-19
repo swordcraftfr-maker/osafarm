@@ -269,6 +269,14 @@ impl Session {
  }else{
  if self.map_loading{self.map_stable=self.map_stable.saturating_add(1);if self.map_stable>=4{self.map_loading=false;self.log_event("TRANSITION MAP_STABLE");}}
  let placement=crate::farming::placement_visible(&image);
+ let hud_turn=!self.map_loading&&!placement&&crate::farming::turn_visual_candidate(&image);
+ // A session can be armed after combat has already started.
+ if hud_turn && self.engage_armed && self.running() && !self.combat_pending {
+ self.combat_pending=true;
+ self.ready_sent=true;
+ self.ready_at=Some(Instant::now()-Duration::from_secs(5));
+ self.log_event("TRANSITION EXISTING_COMBAT");
+ }
  let eligible=!self.map_loading&&self.combat_pending&&!placement&&self.ready_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(5));
  let visual=eligible&&crate::farming::victory_visible(&image);
  let mut confirmed=false;
@@ -281,7 +289,7 @@ impl Session {
  if confirmed{self.victory_frames=1;self.result_clear=0;}
  if placement{self.victory_ocr=None;}
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat verrouillé | résultat : {}",if victory{"détecté"}else{"non détecté"});}
- if eligible && !visual && crate::farming::turn_visual_candidate(&image) { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
+ if eligible && !visual && hud_turn { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
  let turn_candidate=self.turn_visual_frames>=2;
  if turn_candidate!=self.turn_visual_active {self.turn_visual_active=turn_candidate;self.log_event(if turn_candidate {"TURN VISUAL CANDIDATE"} else {"TURN VISUAL LOST"});}
  if !turn_candidate || !self.engage_armed || !self.running() || self.input.emergency_pressed() {
@@ -334,7 +342,7 @@ impl Session {
  }
  if let Some(at)=self.escape_at{if at.elapsed()<Duration::from_secs(5){self.farm_notice=format!("Retour carte : attente {} s",5-at.elapsed().as_secs());}else if self.combat_pending{self.farm_notice=format!("Retour carte : confirmation {}/4",self.result_clear);}}
  if self.result_seen&&self.result_clear>=4&&self.victory_ocr.is_none()&&!self.map_loading&&!placement&&!victory&&self.escape_at.map_or(true,|at|at.elapsed()>=Duration::from_secs(5)){self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.farm_notice="Résultat fermé : reprise de la recherche".into();self.log_event("TRANSITION RESULT_CLOSED");}
-                            if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
+                            if self.engage_armed&&!hud_turn&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
                             if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&self.input.keyboard_ready(h)&&self.input.keyboard_panel().is_none(){
                                 self.farm_notice=format!("Recherche : {} candidats",candidates.len());if let Some(g)=candidates.first(){self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.ready_sent=false;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
                             }
