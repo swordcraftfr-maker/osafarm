@@ -56,14 +56,14 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 6], geometry: [Option<(i32,i32,i32,i32)>; 6], visual: Option<(State,u64)> }
+    pub struct Outline { bars: [HWND; 6], geometry: [Option<(i32,i32,i32,i32)>; 6], visual: Option<(State,u64)>, hover_hidden: bool }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 6], geometry: [None; 6], visual:None } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 6], geometry: [None; 6], visual:None, hover_hidden:false } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 6]; self.visual=None;
+            self.geometry = [None; 6]; self.visual=None; self.hover_hidden=false;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
@@ -96,6 +96,10 @@ mod platform {
                 let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,32),(r.left+290,r.top+36,28,32)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
+                if cursor_ok {
+                    let right=if self.hover_hidden {r.left+318} else {r.left+288};
+                    self.hover_hidden=cursor.x>=r.left+8 && cursor.x<right && cursor.y>=r.top+32 && cursor.y<r.top+72;
+                }
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
@@ -107,7 +111,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if (i>=4 && !logo_fits) || (i==4 && cursor_ok && cursor.x>=x-4 && cursor.x<x+w && cursor.y>=y-4 && cursor.y<y+t+4) {
+                    if (i>=4 && !logo_fits) || (i>=4 && self.hover_hidden) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
