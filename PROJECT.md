@@ -265,3 +265,6 @@ Chargement détecté par noir central ou erreur de capture. Quatre observations 
 
 ## Etat v0.11.12
 Retour de carte alternatif sans OCR de victoire. Écran noir réel après F1 + délai de cinq secondes, quatre captures non noires puis trois observations avec candidats sans placement ni résultat visuel. Heuristique : ne prouve pas formellement le retour hors combat. Validation Windows requise.
+
+## Etat v0.11.13
+Temporisation après Échap réussi au niveau API ; résultat encore détecté maintient le verrou. Aucun renvoi automatique. Validation Windows requise.
