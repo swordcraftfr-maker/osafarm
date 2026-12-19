@@ -36,7 +36,7 @@ pub fn prepare(image:&egui::ColorImage,p:PanelRect)->Job{
  }
  Job{regions}
 }
-fn read(data:&[u8],digits:bool,psm:&str)->Result<String,String>{
+pub(crate) fn read(data:&[u8],digits:bool,psm:&str)->Result<String,String>{
  let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("ocr").join("5.5.0");
  let exe=std::fs::read_to_string(root.join("executable.txt")).ok().map(|p|std::path::PathBuf::from(p.trim())).unwrap_or_else(||root.join("tesseract.exe"));
  if !exe.is_file(){return Err("Runtime OCR absent : relancez Lancer.cmd".into());}
