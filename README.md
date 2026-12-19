@@ -132,3 +132,5 @@ Version 0.9.2 : HUD compact trois colonnes, état farming et clavier intégrés,
 Version 0.9.3 : tiny-skia 0.11.4 pour les surfaces vectorielles du HUD ; texte GDI et fenêtres Win32 conservés. Validation Windows requise.
 
 Version 0.9.4 : Combat auto démarre la session si nécessaire ; commande de diagnostic alternative dans Souris et entrées, état visible.
+
+Version 0.9.5 : réaffichage de la validation clavier tant que la demande farming reste active ; test I explicite.
