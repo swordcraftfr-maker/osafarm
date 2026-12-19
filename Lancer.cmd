@@ -9,9 +9,7 @@ if errorlevel 1 (
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Prepare-OCR.ps1"
 if errorlevel 1 (
- echo Echec preparation OCR.
- pause
- exit /b 1
+ echo AVERTISSEMENT : OCR indisponible. Lancement sans OCR.
 )
 echo Compilation et lancement de OsaFarm...
 cargo run --release
