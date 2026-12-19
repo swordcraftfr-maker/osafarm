@@ -310,3 +310,7 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 ## 0.12.3
 - Masquage au survol sauf Ctrl.
 - Calibration par Ctrl + clic et journalisation.
+
+## 0.12.4
+- Correction du décalage des données des sorts.
+- Quadrillage de vérification sur la barre originale.
