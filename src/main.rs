@@ -139,7 +139,7 @@ impl eframe::App for App {
                     ui::metric(&mut cols[2],"PM",&s.character.mp.map(|v|v.to_string()).unwrap_or("Inconnus".into()));
                 });
                 ui.label("Données propres à cette session. OCR non implémenté.");
-            } else if self.page==2 {ui.label("Capture interne sans aperçu. OCR non implémenté.");}
+            } else if self.page==2 {ui.heading("Test de détection du personnage");ui.label("Fermez le panneau Caractéristiques avant le test, puis activez le jeu.");if ui.add_enabled(s.target.is_some(),egui::Button::new(if s.panel_test {"Arrêter le test"}else{"Démarrer le test de détection"})).clicked(){s.toggle_panel_test();}ui.label(&s.panel_message);ui.label("Détection visuelle expérimentale ; OCR non implémenté.");}
             else if self.page==9 {self.shortcuts.ui(ui);}
             else if self.page==10 {s.input.ui(ui,s.target);}
             else {ui.label("Module non implémenté.");}
