@@ -253,3 +253,6 @@ HUD recentré sur farming. Confirmation manuelle de fin disponible si le résult
 
 ## Etat v0.11.8
 Correction de la régression du détecteur de victoire hors combat. Diagnostics des gardes d’engagement. Validation Windows requise.
+
+## Etat v0.11.9
+Journal persistant par session et processus. Écriture synchrone à chaque changement et toutes les 10 secondes ; erreurs sur stderr. Pas de rotation. Aucun changement de stratégie de combat. Validation Windows requise.
