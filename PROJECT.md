@@ -172,3 +172,6 @@ Actualisation partagée entre les deux pages. OCR numérique : PSM 7 puis PSM 10
 
 ## Etat v0.8.9
 Lecture proportionnelle des six valeurs, sans veto chromatique des icônes ; recadrage des pixels clairs et normalisation de taille. Dépend toujours de la précision du rectangle détecté.
+
+## Etat v0.8.10
+Analyse des trous fermés et proportions du glyphe PGM pour 0/8, uniquement en lecture isolée ou illisible. Désaccord sans corroboration reste inconnu. Validation réelle requise.
