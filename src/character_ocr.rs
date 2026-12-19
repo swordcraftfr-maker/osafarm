@@ -1,5 +1,5 @@
 use eframe::egui;
-use crate::vision::PanelRect;
+use crate::{capture_geometry as geo, vision::PanelRect};
 use std::io::{Read, Write};
 use std::process::{Command,Stdio};
 use std::time::{Duration, Instant};
@@ -10,7 +10,8 @@ pub struct Job {pub regions:Vec<Option<Vec<u8>>>}
 fn crop(image:&egui::ColorImage,p:PanelRect,x:f64,y:f64,w:f64,h:f64)->Option<Vec<u8>>{
  let (px,py,pw,ph)=p;
  let (x,y,w,h)=(px+(x*pw as f64).round() as i32,py+(y*ph as f64).round() as i32,(w*pw as f64).round() as i32,(h*ph as f64).round() as i32);
- if x<0||y<0||w<2||h<2||x+w>image.size[0] as i32||y+h>image.size[1] as i32{return None;}
+ let [cw,ch]=image.size;
+ if x<0||y<0||w<geo::x(cw,geo::PANEL_OCR_CROP_MIN[0]).max(1) as i32||h<geo::y(ch,geo::PANEL_OCR_CROP_MIN[1]).max(1) as i32||x+w>cw as i32||y+h>ch as i32{return None;}
  // Tighten to the actual bright glyphs before scaling, not to the icon.
  let mut bounds=(w,h,-1,-1);
  let ink=|xx:i32,yy:i32|{let c=image.pixels[(y+yy) as usize*image.size[0]+(x+xx) as usize];c.r().min(c.g()).min(c.b())>135 && c.r().abs_diff(c.g())<40 && c.g().abs_diff(c.b())<45};

@@ -1,4 +1,5 @@
 //! Read-only recognition of the French combat UI in client coordinates.
+use crate::capture_geometry as geo;
 use eframe::egui::{Color32, ColorImage};
 
 const BUTTON_RGB: [(u8, u8); 3] = [(100, 221), (121, 237), (0, 68)];
@@ -31,7 +32,6 @@ const ZONE_BLUE_GREEN_GAP: i16 = 50;
 const FLOOR_RGB: [(u8, u8); 3] = [(194, 237), (215, 252), (204, 244)];
 const FLOOR_GREEN_RED_GAP: (u8, u8) = (9, 28);
 const FLOOR_GREEN_BLUE_GAP: (u8, u8) = (4, 19);
-const TILE_WIDTH: (usize, usize) = (36, 225);
 const TILE_ASPECT: (f32, f32) = (1.8, 2.2);
 const TILE_MIN_FILL: f32 = 0.42;
 // Fractions of the painted diamond's width, inferred from the reference.
@@ -259,12 +259,12 @@ fn floor(c: Color32) -> bool {
         && between(c.g().saturating_sub(c.b()), FLOOR_GREEN_BLUE_GAP)
 }
 
-fn grid_neighbors(a: Bounds, b: Bounds) -> bool {
+fn grid_neighbors([cw, ch]: [usize; 2], a: Bounds, b: Bounds) -> bool {
     let w = a.width() as f32;
     let (x, y) = a.center();
     let (bx, by) = b.center();
     let dx = (bx - x).abs() / w;
-    let dy = (by - y).abs() / w;
+    let dy = (by - y).abs() / w * (geo::reference_y(ch, 1) / geo::reference_x(cw, 1)) as f32;
     (b.width() as f32 / w - 1.0).abs() <= TILE_SIZE_TOLERANCE
         && [(GRID_X, GRID_Y), (2.0 * GRID_X, 0.0), (0.0, 2.0 * GRID_Y)]
             .into_iter()
@@ -392,8 +392,7 @@ pub(crate) mod tests {
         assert_eq!(parse_action_label(""), None);
     }
 
-    fn diamond(image: &mut ColorImage, (cx, cy): (i32, i32), rx: i32, c: Color32) {
-        let ry = rx / 2;
+    fn diamond(image: &mut ColorImage, (cx, cy): (i32, i32), rx: i32, ry: i32, c: Color32) {
         for y in cy - ry..=cy + ry {
             for x in cx - rx..=cx + rx {
                 if (x - cx).abs() * ry + (y - cy).abs() * rx <= rx * ry {
@@ -404,14 +403,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn finds_tile_center_at_two_scales_not_blue_noise() {
-        for scale in [1, 2] {
-            let before = ColorImage::new([240 * scale as usize, 180 * scale as usize], FLOOR);
+    fn finds_tile_center_at_three_resolutions_not_blue_noise() {
+        for [w, h] in geo::TEST_SIZES {
+            let x = |v| geo::x(w, v) as i32;
+            let y = |v| geo::y(h, v) as i32;
+            let before = ColorImage::new([w, h], FLOOR);
             let mut after = before.clone();
-            paint(&mut after, (12, 6, 70, 27), BLUE); // Blue rectangle is not a tile.
-            let center = (120 * scale, 90 * scale);
-            diamond(&mut after, center, 27 * scale, BLUE);
-            diamond(&mut after, (151 * scale, 106 * scale), 27 * scale, BLUE);
+            paint(&mut after, (x(12) as usize, y(6) as usize, x(70) as usize, y(27) as usize), BLUE);
+            let center = (x(640), y(360));
+            diamond(&mut after, center, x(27), y(13), BLUE);
+            diamond(&mut after, (x(671), y(376)), x(27), y(13), BLUE);
             assert_eq!(summon_target(&before, &after), Some(center));
             assert_eq!(summon_target(&after, &after), None);
         }
@@ -419,31 +420,31 @@ pub(crate) mod tests {
 
     #[test]
     fn skips_creature_partial_obstacle_and_fully_blocked_tile() {
-        let mut before = ColorImage::new([300, 200], FLOOR);
+        let mut before = ColorImage::new([1280, 720], FLOOR);
         let mut after = before.clone();
         // The closest tile is occupied by the creature before the preview paints it.
         paint(
             &mut before,
-            (143, 93, 157, 105),
+            (633, 353, 647, 365),
             Color32::from_rgb(36, 107, 110),
         );
         // This obstacle overlaps the left tile, off-center. Another covers a full tile.
-        paint(&mut before, (108, 79, 114, 87), STONE);
-        diamond(&mut before, (150, 69), 27, STONE);
-        for center in [(150, 100), (119, 84), (150, 69), (181, 84)] {
-            diamond(&mut after, center, 27, BLUE);
+        paint(&mut before, (598, 339, 604, 347), STONE);
+        diamond(&mut before, (640, 329), 27, 13, STONE);
+        for center in [(640, 360), (609, 344), (640, 329), (671, 344)] {
+            diamond(&mut after, center, 27, 13, BLUE);
         }
-        assert_eq!(summon_target(&before, &after), Some((181, 84)));
+        assert_eq!(summon_target(&before, &after), Some((671, 344)));
         // An obstacle which appears only in the preview still cuts the diamond.
-        paint(&mut after, (186, 81, 192, 89), STONE);
+        paint(&mut after, (676, 341, 682, 349), STONE);
         assert_eq!(summon_target(&before, &after), None);
     }
 
     #[test]
     fn refuses_single_unconfirmed_diamond_and_inconsistent_images() {
-        let before = ColorImage::new([240, 180], FLOOR);
+        let before = ColorImage::new([1280, 720], FLOOR);
         let mut after = before.clone();
-        diamond(&mut after, (120, 90), 27, BLUE);
+        diamond(&mut after, (640, 360), 27, 13, BLUE);
         assert_eq!(summon_target(&before, &after), None);
         let truncated = ColorImage {
             size: before.size,
@@ -463,14 +464,15 @@ pub fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i3
     if before.size != after.size || !valid(before) || !valid(after) {
         return None;
     }
+    let [w, h] = after.size;
+    let aspect_scale = (geo::reference_x(w, 1) / geo::reference_y(h, 1)) as f32;
     let tiles: Vec<_> = components(after, blue)
         .filter(|tile| {
-            between(tile.width(), TILE_WIDTH)
-                && between(tile.aspect(), TILE_ASPECT)
+            geo::in_width_range(w, tile.width(), geo::TILE_W)
+                && between(tile.aspect() * aspect_scale, TILE_ASPECT)
                 && tile.fill() >= TILE_MIN_FILL
         })
         .collect();
-    let [w, h] = after.size;
     tiles
         .iter()
         .copied()
@@ -478,16 +480,12 @@ pub fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i3
             tiles
                 .iter()
                 .copied()
-                .any(|other| grid_neighbors(tile, other))
+                .any(|other| grid_neighbors([w, h], tile, other))
         })
         .filter(|&tile| free_diamond(before, after, tile))
         .map(|tile| {
             let (x, y) = tile.center();
             (x.round() as i32, y.round() as i32)
         })
-        .min_by_key(|&(x, y)| {
-            let dx = i64::from(x) - w as i64 / 2;
-            let dy = i64::from(y) - h as i64 / 2;
-            (dx * dx + dy * dy, y, x)
-        })
+        .min_by_key(|&(x, y)| (geo::center_distance_key([w,h],x as usize,y as usize), y, x))
 }

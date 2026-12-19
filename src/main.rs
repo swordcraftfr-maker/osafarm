@@ -1,4 +1,5 @@
 mod farming;
+mod capture_geometry;
 mod combat_vision;
 mod character_ocr;
 mod vision;

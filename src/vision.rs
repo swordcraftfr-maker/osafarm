@@ -1,3 +1,4 @@
+use crate::capture_geometry as geo;
 use eframe::egui;
 #[cfg(windows)]
 pub fn capture(handle:Option<isize>)->Result<egui::ColorImage,String>{
@@ -44,7 +45,10 @@ pub const PANEL_RATIO:f64=0.584;
 /// Locate connected dark blue regions, allowing text and icon holes.
 pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Option<PanelRect>{
  let [w,h]=image.size;let step=4;let (gw,gh)=(w/step,h/step);
-  if gw<40||gh<60||w.checked_mul(h)!=Some(image.pixels.len()){return None;}
+  if !geo::usable_frame(image.size,geo::PANEL_FRAME_MIN)||gw<3||gh<3||w.checked_mul(h)!=Some(image.pixels.len()){return None;}
+ let panel_height=|bw:usize|geo::height_from_width(image.size,bw,1.0/PANEL_RATIO);
+ let min_w=geo::x(w,geo::PANEL_MIN[0]).div_ceil(step);
+ let min_h=geo::y(h,geo::PANEL_MIN[1]).div_ceil(step);
  let mut mask=vec![false;gw*gh];
  for y in 0..gh {for x in 0..gw {
   let c=image.pixels[(y*step+2)*w+x*step+2];
@@ -60,20 +64,22 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
   while x<gw {
    if !header(x,y){x+=1;continue;}
    let l=x;while x<gw&&header(x,y){x+=1;}
-   let bw=x-l;if bw<35||bw>gw*3/4{continue;}
-   let bh=(bw as f64/PANEL_RATIO).round() as usize;
-   if y+bh>gh{continue;}
+   let bw=x-l;if bw<min_w||bw>gw*3/4{continue;}
+   let bh=panel_height(bw);
+   let title_offset=geo::y_from_x(image.size,bw,25).max(geo::y(h,geo::PANEL_TITLE_OFFSET_H)/step);
+   let title_band=geo::y_from_x(image.size,bw,12).max(geo::y(h,geo::PANEL_TITLE_BAND_H)/step);
+   if bh==0||y+bh>gh||y+title_offset>=gh{continue;}
    // Prefer the upper edge of the strip, not a row inside it.
    let mut above=0;let mut body=0;let mut title=0;
    for k in 1..10 {
     let xx=l+bw*k/10;
     if header(xx,y-1){above+=1;}
-    if header(xx,y+(bw/25).max(1)){title+=1;}
+    if header(xx,y+title_offset){title+=1;}
     for j in [2,4,6,8] {if mask[(y+bh*j/10)*gw+xx]{body+=1;}}
    }
    if above>3||title<5||body<27{continue;}
    let mut white=0;
-   for yy in y..(y+(bw/12).max(2)).min(gh){for xx in l+bw/4..l+bw*3/4{
+   for yy in y..(y+title_band).min(gh){for xx in l+bw/4..l+bw*3/4{
     let c=image.pixels[(yy*step+2)*w+xx*step+2];if c.r()>180&&c.g()>180&&c.b()>180{white+=1;}
    }}
    if white<bw/5{continue;}
@@ -95,13 +101,13 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
    for n in [if x>0{Some(j-1)}else{None},if x+1<gw{Some(j+1)}else{None},if y>0{Some(j-gw)}else{None},if y+1<gh{Some(j+gw)}else{None}].into_iter().flatten(){if mask[n]{mask[n]=false;stack.push(n);}}
   }
   let (bw,bh)=(r-l+1,b-t+1);
-  if bw<35||bh<55||bw>gw*3/4||bh>gh*95/100{continue;}
-  let ratio=bw as f64/bh as f64;let fill=count as f64/(bw*bh) as f64;
+   if bw<min_w||bh<min_h||bw>gw*3/4||bh>gh*95/100{continue;}
+   let ratio=geo::reference_x(w,bw)/geo::reference_y(h,bh);let fill=count as f64/(bw*bh) as f64;
   if !(0.38..=0.85).contains(&ratio)||fill<0.42{continue;}
   let error=(ratio/PANEL_RATIO-1.0).abs();
   let continuity=previous.map_or(1.0,|(x,y,pw,ph)|{
-   let dx=((l*step) as f64+(bw*step) as f64/2.0)-(x as f64+pw as f64/2.0);
-   let dy=((t*step) as f64+(bh*step) as f64/2.0)-(y as f64+ph as f64/2.0);
+    let dx=((l*step) as f64+(bw*step) as f64/2.0)-(x as f64+pw as f64/2.0);
+    let dy=(((t*step) as f64+(bh*step) as f64/2.0)-(y as f64+ph as f64/2.0))*geo::reference_y(h,1)/geo::reference_x(w,1);
    let distance=dx.hypot(dy)/pw.max(1) as f64;
    let size=((bw*step) as f64/pw.max(1) as f64-1.0).abs();
    1.0+3.0/(1.0+distance*distance*4.0+size*size*8.0)
@@ -110,8 +116,8 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
   if score>best_score{
    best_score=score;
    // Fit inside the candidate: never extend into unrelated scenery.
-   let fw=((bw*step) as f64).min((bh*step) as f64*PANEL_RATIO).round() as i32;
-   let fh=(fw as f64/PANEL_RATIO).round() as i32;
+    let fw=((bw*step) as f64).min(geo::reference_y(h,bh*step)*PANEL_RATIO/geo::reference_x(w,1)).round() as i32;
+    let fh=panel_height(fw as usize) as i32;
    let x=(l*step) as i32+((bw*step) as i32-fw)/2;
    let y=(t*step) as i32+((bh*step) as i32-fh)/2;
    // Refine the position by comparing contrast across the four estimated edges.
@@ -121,11 +127,15 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
     let a=image.pixels[ay as usize*w+ax as usize];let b=image.pixels[by as usize*w+bx as usize];
     (a.r().abs_diff(b.r()) as f64+a.g().abs_diff(b.g()) as f64+a.b().abs_diff(b.b()) as f64).min(120.0)
    };
-   for dy in (-12..=12).step_by(4){for dx in (-12..=12).step_by(4){
+    let rx=geo::x(w,geo::PANEL_EDGE_RADIUS[0]) as i32;let ry=geo::y(h,geo::PANEL_EDGE_RADIUS[1]) as i32;
+    let sx=geo::x(w,geo::PANEL_EDGE_STEP[0]).max(1);let sy=geo::y(h,geo::PANEL_EDGE_STEP[1]).max(1);
+    let px_offset=geo::x(w,geo::PANEL_EDGE_PROBE[0]).max(1) as i32;let py_offset=geo::y(h,geo::PANEL_EDGE_PROBE[1]).max(1) as i32;
+    let rx=rx-rx%sx as i32;let ry=ry-ry%sy as i32;
+    for dy in (-ry..=ry).step_by(sy){for dx in (-rx..=rx).step_by(sx){
     let (xx,yy)=(x+dx,y+dy);if xx<0||yy<0||xx+fw>w as i32||yy+fh>h as i32{continue;}
     let mut edge=0.0;
-    for k in 1..10{let px=xx+fw*k/10;let py=yy+fh*k/10;edge+=contrast(xx-2,py,xx+2,py)+contrast(xx+fw-2,py,xx+fw+2,py)+contrast(px,yy-2,px,yy+2)+contrast(px,yy+fh-2,px,yy+fh+2);}
-    edge-=2.0*(dx.abs()+dy.abs()) as f64;
+     for k in 1..10{let px=xx+fw*k/10;let py=yy+fh*k/10;edge+=contrast(xx-px_offset,py,xx+px_offset,py)+contrast(xx+fw-px_offset,py,xx+fw+px_offset,py)+contrast(px,yy-py_offset,px,yy+py_offset)+contrast(px,yy+fh-py_offset,px,yy+fh+py_offset);}
+     edge-=2.0*(geo::reference_x(w,dx.unsigned_abs() as usize)+geo::reference_y(h,dy.unsigned_abs() as usize));
     if edge>edge_best.0{edge_best=(edge,xx,yy);}
    }}
    let (_,x,y)=edge_best;
@@ -154,3 +164,28 @@ pub fn refresh_hz(target:isize)->u32 {
 }
 #[cfg(not(windows))]
 pub fn refresh_hz(_:isize)->u32{60}
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+
+ #[test]
+ fn panel_and_distractor_match_at_three_resolutions() {
+  for [w,h] in geo::TEST_SIZES {
+   let mut frame=egui::ColorImage::new([w,h],egui::Color32::BLACK);
+   let mut paint=|[l,t,r,b]:[usize;4]|{
+    for y in geo::y(h,t)..geo::y(h,b){
+     frame.pixels[y*w+geo::x(w,l)..y*w+geo::x(w,r)].fill(egui::Color32::from_rgb(35,37,62));
+    }
+   };
+   paint([200,150,310,340]); // shaped like a panel, below the width and height minima
+   paint([520,145,710,470]);
+   let (x,y,pw,ph)=character_panel(&frame,None).expect("panel");
+   for (actual,expected) in [(x,geo::x(w,520)),(y,geo::y(h,145)),(pw,geo::x(w,190)),(ph,geo::y(h,325))]{
+    assert!(actual.abs_diff(expected as i32)<=geo::y(h,16) as u32,"{w}x{h}: {actual} vs {expected}");
+   }
+   for row in frame.pixels.chunks_exact_mut(w){row[geo::x(w,450)..].fill(egui::Color32::BLACK);}
+   assert!(character_panel(&frame,None).is_none(),"distractor at {w}x{h}");
+  }
+ }
+}

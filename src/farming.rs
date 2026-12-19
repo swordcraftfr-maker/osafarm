@@ -1,3 +1,4 @@
+use crate::capture_geometry as geo;
 use eframe::egui;
 #[derive(Debug)]
 pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub xp_proposals:[Option<u32>;2],pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
@@ -16,7 +17,7 @@ fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
    for q in [if x>0{Some(p-1)}else{None},if x+1<gw{Some(p+1)}else{None},if y>0{Some(p-gw)}else{None},if y+1<gh{Some(p+gw)}else{None}].into_iter().flatten(){if mask[q]{mask[q]=false;stack.push(q);}}
   }
   let bw=(r-l+1)*step;let bh=(b-t+1)*step;
-  if !(65..=360).contains(&bw)||bh<bw*55/100||bh>bw*4||count*100<(r-l+1)*(b-t+1)*55{continue;}
+   if !geo::in_width_range(w,bw,geo::GROUP_W)||!geo::in_height_range(image.size,bw,bh,geo::GROUP_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT{continue;}
   out.push((l*step,t*step,bw,bh));
  }
  out.sort_by_key(|v|std::cmp::Reverse(v.2*v.3));out.truncate(40);out
@@ -24,15 +25,19 @@ fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
 pub fn manual_boxes(image:&egui::ColorImage)->Vec<Group>{
  candidates(image).into_iter().map(|(x,y,w,h)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:h as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
 }
+fn group_crop(size:[usize;2],width:usize)->(usize,usize,usize){
+ (geo::height_from_width(size,width,geo::GROUP_LINE_H_OVER_W),
+  geo::height_from_width(size,width,geo::GROUP_XP_H_OVER_W),
+  (width/geo::GROUP_INSET_DIVISOR).max(geo::x(size[0],geo::GROUP_INSET_W)).min((width-1)/2))
+}
 pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
   let [w,h]=image.size;
   if w.checked_mul(h)!=Some(image.pixels.len()){return Err("Dimensions de capture incohérentes".into());}
   let deadline=std::time::Instant::now()+std::time::Duration::from_secs(30);
  let mut groups=Vec::new();
  for (x,y,width,_height) in candidates(image) {
-  let line=(width as f64*0.20).round() as usize;
-  let xp_height=(width as f64*0.185).round() as usize;
-  if y+2*line>=h{continue;}
+   let (line,xp_height,inset)=group_crop(image.size,width);
+   if line==0||xp_height==0||y+2*line>=h||y+line+xp_height>h{continue;}
   let crop=|left:usize,top:usize,cw:usize,ch:usize| {
    let mut pixels=Vec::with_capacity(cw*ch);
    for yy in top..top+ch {pixels.extend_from_slice(&image.pixels[yy*w+left..yy*w+left+cw]);}
@@ -56,7 +61,6 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
    data.extend(mask.pixels.iter().map(|c|c.r()));
     crate::character_ocr::read_until(&data,digits,psm,deadline)
   };
-  let inset=(width/20).max(2);
   let level_src=crop(x+inset,y,width-2*inset,line);
   let xp_src=crop(x+inset,y+line,width-2*inset,xp_height);
   let level_mask=normalize(&level_src,145);
@@ -99,30 +103,34 @@ pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
    for q in [if x>0{Some(p-1)}else{None},if x+1<gw{Some(p+1)}else{None},if y>0{Some(p-gw)}else{None},if y+1<gh{Some(p+gw)}else{None}].into_iter().flatten(){if mask[q]{mask[q]=false;stack.push(q);}}
   }
   let bw=(r-l+1)*2;let bh=(b-t+1)*2;
-  if !(24..=72).contains(&bw)||bh<bw*85/100||bh>bw*145/100||count*100<(r-l+1)*(b-t+1)*55||l==0||t==0||r+1==gw||b+1==gh{continue;}
+   if !geo::in_width_range(w,bw,geo::MONSTER_W)||!geo::in_height_range(image.size,bw,bh,geo::MONSTER_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT||l==0||t==0||r+1==gw||b+1==gh{continue;}
   let x=l*2;let y=t*2;
   if x<w/5&&y<h/2{continue;}
   let center=image.pixels[(y+bh/2)*w+x+bw/2];
   if center.r()>100||center.g()>110{continue;}
   out.push(Group{x:(x+bw/2) as i32,y:y as i32,width:bw as i32,height:bh as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)});
  }
- out.sort_by_key(|g|{let dx=g.x as i64-w as i64/2;let dy=g.y as i64+g.height as i64/2-h as i64/2;dx*dx+dy*dy});out.truncate(20);out
+ out.sort_by_key(|g|geo::center_distance_key(image.size,g.x as usize,(g.y+g.height/2) as usize));out.truncate(20);out
 }
 
 pub fn victory_visible(image:&egui::ColorImage)->bool{
-  let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return false;}
+  let [w,h]=image.size;if !geo::usable_frame(image.size,geo::FARM_FRAME_MIN)||w.checked_mul(h)!=Some(image.pixels.len()){return false;}
  let gold=|c:egui::Color32|c.r()>175&&c.g()>105&&c.r().saturating_sub(c.b())>90&&c.g().saturating_sub(c.b())>55;
  let dark=|c:egui::Color32|c.r()<80&&c.g()<80&&c.b()<115&&c.b()>c.r();
  // Ribbon text interrupts gold runs: measure coverage across a window instead.
- for y in (h/12..h*4/5).step_by(4){
- for cx in (w/8..w*7/8).step_by(8){
- for bw in [120usize,160,200,240,300,360,420]{
- let half=bw/2;if cx<half||cx+half>=w||y+bw*4/5>=h{continue;}
+ let sx=geo::x(w,geo::VICTORY_SAMPLE_STEP[0]).max(1);
+ let sy=geo::y(h,geo::VICTORY_SAMPLE_STEP[1]).max(1);
+ let ribbons=geo::VICTORY_RIBBON_W.map(|bw|(geo::x(w,bw)/2,geo::y(h,bw/10),geo::y(h,bw*4/5),[bw/4,bw/2,bw*3/4].map(|dy|geo::y(h,dy))));
+ for y in (h/12..h*4/5).step_by(sy){
+ for cx in (w/8..w*7/8).step_by(geo::x(w,geo::VICTORY_CENTER_STEP_W).max(1)){
+ for (half,gold_h,body_h,rows) in ribbons{
+ let [a,b,c]=rows;
+ if half==0||gold_h==0||cx<half||cx+half>=w||y+body_h>=h{continue;}
  let mut n=0;let mut total=0;
- for yy in (y..y+bw/10).step_by(4){for xx in (cx-half..cx+half).step_by(4){total+=1;if gold(image.pixels[yy*w+xx]){n+=1;}}}
+ for yy in (y..y+gold_h).step_by(sy){for xx in (cx-half..cx+half).step_by(sx){total+=1;if gold(image.pixels[yy*w+xx]){n+=1;}}}
  if n*100<total*48{continue;}
  let mut n=0;let mut total=0;
- for yy in [y+bw/4,y+bw/2,y+bw*3/4]{for xx in (cx-half..cx+half).step_by(4){total+=1;if dark(image.pixels[yy*w+xx]){n+=1;}}}
+ for yy in [y+a,y+b,y+c]{for xx in (cx-half..cx+half).step_by(sx){total+=1;if dark(image.pixels[yy*w+xx]){n+=1;}}}
  if n*100>=total*75{return true;}
  }
  }
@@ -143,15 +151,62 @@ pub fn victory_text(image:&egui::ColorImage)->Result<bool,String>{
 
 /// Ignore HUD and borders; a nearly black central playfield is not actionable.
 pub fn loading_frame(image:&egui::ColorImage)->bool{
-  let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return true;}
+  let [w,h]=image.size;if !geo::usable_frame(image.size,geo::FARM_FRAME_MIN)||w.checked_mul(h)!=Some(image.pixels.len()){return true;}
  let(mut dark,mut total)=(0usize,0usize);
- for y in (h/5..h*4/5).step_by(8){for x in (w/4..w*4/5).step_by(8){let c=image.pixels[y*w+x];total+=1;if c.r().max(c.g()).max(c.b())<30{dark+=1;}}}
+ for y in (h/5..h*4/5).step_by(geo::y(h,geo::LOADING_SAMPLE_STEP[1]).max(1)){for x in (w/4..w*4/5).step_by(geo::x(w,geo::LOADING_SAMPLE_STEP[0]).max(1)){let c=image.pixels[y*w+x];total+=1;if c.r().max(c.g()).max(c.b())<30{dark+=1;}}}
  total==0||dark*100>=total*90
 }
 
 #[cfg(test)]
 mod tests {
  use super::*;
+ const BLUE_GREY:egui::Color32=egui::Color32::from_rgb(45,45,65);
+ const SKY:egui::Color32=egui::Color32::from_rgb(200,210,225);
+
+ fn paint(image:&mut egui::ColorImage,[l,t,r,b]:[usize;4],color:egui::Color32){
+  let [w,h]=image.size;
+  for y in geo::y(h,t)..geo::y(h,b){
+   image.pixels[y*w+geo::x(w,l)..y*w+geo::x(w,r)].fill(color);
+  }
+ }
+
+ #[test]
+ fn groups_and_monsters_match_at_three_resolutions(){
+  for size in geo::TEST_SIZES {
+   let mut frame=egui::ColorImage::new(size,SKY);
+   for rect in [[400,200,510,280],[560,200,610,270],[680,200,790,235],[870,160,960,560],[1020,200,1170,310]]{
+    paint(&mut frame,rect,BLUE_GREY);
+   }
+   paint(&mut frame,[1024,204,1166,306],SKY); // outline: low fill
+   assert_eq!(manual_boxes(&frame).len(),1,"groups at {size:?}");
+   frame.pixels.fill(SKY);
+   for rect in [[460,350,500,390],[520,350,536,370],[550,350,600,370],[620,350,660,424],[710,350,810,450]]{
+    paint(&mut frame,rect,BLUE_GREY);
+   }
+   assert_eq!(monster_boxes(&frame).len(),1,"monsters at {size:?}");
+   let [w,h]=size;
+   let (line,xp,inset)=group_crop(size,geo::x(w,100));
+   assert!(line.abs_diff(geo::y(h,20))<=1 && xp.abs_diff(geo::y(h,19))<=1);
+   assert_eq!(inset,geo::x(w,5));
+   assert_eq!(group_crop(size,geo::x(w,20)).2,geo::x(w,2));
+  }
+ }
+
+ #[test]
+ fn victory_and_loading_match_at_three_resolutions(){
+  for size in geo::TEST_SIZES {
+   let mut frame=egui::ColorImage::new(size,egui::Color32::BLACK);
+   assert!(loading_frame(&frame),"black frame at {size:?}");
+   frame.pixels.fill(SKY);
+   assert!(!loading_frame(&frame),"clear frame at {size:?}");
+   let gold=egui::Color32::from_rgb(210,155,35);
+   paint(&mut frame,[526,200,754,222],gold);
+   assert!(!victory_visible(&frame),"gold alone at {size:?}");
+   paint(&mut frame,[525,225,755,402],BLUE_GREY);
+   assert!(victory_visible(&frame),"ribbon and result panel at {size:?}");
+  }
+ }
+
  #[test]
  fn malformed_capture_is_not_actionable() {
   let image=egui::ColorImage{size:[640,480],pixels:vec![]};

@@ -1,5 +1,26 @@
-use crate::{vision, overlay};
+use crate::{capture_geometry as geo, vision, overlay};
 use std::time::{Duration, Instant};
+
+fn valid_spell_rect([w,h]:[usize;2],(x,y):(i32,i32),(right,bottom):(i32,i32))->bool {
+    x>=0&&y>=0&&right>x&&bottom>y&&right as usize<=w&&bottom as usize<=h
+        &&(right-x) as usize>=geo::x(w,geo::SPELL_RECT_MIN[0])
+        &&(bottom-y) as usize>=geo::y(h,geo::SPELL_RECT_MIN[1])
+}
+
+#[cfg(test)]
+#[test]
+fn spell_rect_matches_at_three_resolutions() {
+    for [w,h] in geo::TEST_SIZES {
+        let x=geo::x(w,120) as i32;
+        let y=geo::y(h,100) as i32;
+        let width=geo::x(w,120) as i32;
+        let height=geo::y(h,20) as i32;
+        assert!(valid_spell_rect([w,h],(x,y),(x+width,y+height)));
+        assert!(!valid_spell_rect([w,h],(x,y),(x+width-1,y+height)));
+        assert!(!valid_spell_rect([w,h],(x,y),(x+width,y+height-1)));
+        assert!(!valid_spell_rect([w,h],(x,y),(x+width,h as i32+1)));
+    }
+}
 
 // Dropping a receiver invalidates the result, not the running OCR process.
 // Keep a global bound even across focus changes, cancellations and closed sessions.
@@ -117,12 +138,14 @@ impl Worker {
                         if detect {
                             if frame_size!=Some(image.size){frame_size=Some(image.size);tracked=None;pending_jump=None;}
                             if let Some(next)=vision::character_panel(&image,tracked){
+                                let [w,h]=image.size;
+                                let sx=|v|geo::x(w,v) as i32;let sy=|v|geo::y(h,v) as i32;
                                 let jump=tracked.is_some_and(|old| (old.0-next.0).abs()>old.2/2 || (old.1-next.1).abs()>old.3/2 || (old.2-next.2).abs()>old.2/5);
-                                let accept=if jump {let n=match pending_jump {Some((p,n)) if (p.0-next.0).abs()<24 && (p.1-next.1).abs()<24 && (p.2-next.2).abs()<24=>n.saturating_add(1),_=>1};pending_jump=Some((next,n));n>=3}else{true};
+                                let accept=if jump {let n=match pending_jump {Some((p,n)) if (p.0-next.0).abs()<sx(geo::PANEL_JUMP_TOLERANCE[0]).max(1) && (p.1-next.1).abs()<sy(geo::PANEL_JUMP_TOLERANCE[1]).max(1) && (p.2-next.2).abs()<sx(geo::PANEL_JUMP_TOLERANCE[0]).max(1)=>n.saturating_add(1),_=>1};pending_jump=Some((next,n));n>=3}else{true};
                                 if accept {pending_jump=None;last_seen=Instant::now();
                                 tracked=Some(match tracked {
-                                    Some(old) if (old.0-next.0).abs()<=2 && (old.1-next.1).abs()<=2 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,
-                                    Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>{let w=next.2.min(old.2+8);let h=(w as f64/vision::PANEL_RATIO).round() as i32;(next.0+(next.2-w)/2,next.1+(next.3-h)/2,w,h)},
+                                    Some(old) if (old.0-next.0).abs()<=sx(geo::PANEL_POSITION_DEADBAND[0]) && (old.1-next.1).abs()<=sy(geo::PANEL_POSITION_DEADBAND[1]) && (old.2-next.2).abs()<=sx(geo::PANEL_SIZE_DEADBAND[0]) && (old.3-next.3).abs()<=sy(geo::PANEL_SIZE_DEADBAND[1])=>old,
+                                    Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>{let w=next.2.min(old.2+sx(geo::PANEL_GROWTH_W).max(1));let h=geo::height_from_width(image.size,w as usize,1.0/vision::PANEL_RATIO) as i32;(next.0+(next.2-w)/2,next.1+(next.3-h)/2,w,h)},
                                     _=>next
                                 });}
                             }else{pending_jump=None;}
@@ -356,7 +379,7 @@ impl Session {
             self.invocation_pending=None;
         }
         let down=crate::input::calibration_click();
-        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if a.0>=0&&a.1>=0&&p.0>=0&&p.1>=0&&right<=w&&bottom<=t&&right.saturating_sub(x)>=120&&bottom.saturating_sub(y)>=20 {let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
+        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){if valid_spell_rect(image.size,a,p) {let w=image.size[0];let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
         self.spell_key_down=down;
         if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
         if self.farm_manual && selected && !inactive{
