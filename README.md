@@ -190,3 +190,5 @@ Version 0.12.1 : 24 emplacements et raccourcis issus du profil existant, sélect
 Version 0.12.2 : grille compacte, calibration F9 aux deux coins, miniatures capturées en mémoire. F8 annule.
 
 Version 0.12.3 : survol masque les panneaux sauf Ctrl ; calibration Ctrl + clic aux deux coins, journal des points.
+
+Version 0.12.4 : correction des indices du HUD et quadrillage de calibration sur la barre originale lorsque Ctrl est maintenu.
