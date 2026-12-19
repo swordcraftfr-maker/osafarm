@@ -79,3 +79,6 @@ Catalogue de raccourcis AZERTY dans Paramètres. Maintien Y obligatoire, Ctrl po
 
 ## Etat v0.6.1
 Refonte ergonomique des raccourcis, 51 commandes conservées. Persistance et émission inchangées.
+
+## Etat v0.6.2
+Correction du layout hérité horizontal des cartes de raccourcis. Validation Windows et redimensionnement à confirmer.
