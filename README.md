@@ -182,3 +182,5 @@ Version 0.11.11 : attente du chargement noir et de quatre captures non noires av
 Version 0.11.12 : reprise alternative après écran noir observé en combat, carte stabilisée et trois observations avec monstres, sans placement ni indice visuel de résultat.
 
 Version 0.11.13 : délai minimal de cinq secondes après Échap transmis, reprise sans écran noir si résultat disparu et captures valides.
+
+Version 0.12.0 : huit boutons Inv. ON/OFF sur le HUD, sélection indépendante par session. Configuration uniquement ; aucun lancement de sort automatique.
