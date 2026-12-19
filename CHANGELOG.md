@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.7
+
+- Invocation sur grille sombre ou terrain couvert par un dégradé de déplacement. Seconde analyse conditionnelle, avec confirmation par deux diagonales.
+- Contrôle des grilles à luminosité mixte avant et après le clic. Le journal indique la méthode de détection et une seule cible finale.
+- Cinq tests supplémentaires couvrent les zones claires et olive, les obstacles, les anciens aperçus et la transmission unique d’un clic simulé.
+
 ## 0.12.6
 
 - Surcouche compacte à deux lignes. Maintenir Ctrl pour les commandes, les icônes et la calibration.

@@ -1039,7 +1039,7 @@ impl Session {
         // consider it during an already selected spell, never to initiate F1.
         let spell_grid = button.is_none() && !grey && !placement_zone && self.in_combat
             && ((self.turn_visual_active && self.invocation_pending.is_some()) || self.click_check.is_some())
-            && !cv::summon_preview_centers(image).is_empty();
+            && cv::has_summon_preview(image);
         let positive=button.is_some() || placement_zone || spell_grid;
         // A short animation can hide both signals. Wait without input before
         // running the expensive victory scan. A grey button cancels normally.
@@ -1939,6 +1939,30 @@ mod tests {
         s.resolve_invocation(1,&after,&send);
         assert_eq!(calls.get(),1);
         assert!(s.invocation_pending.is_none());
+    }
+
+    #[test]
+    fn dim_terrain_routes_one_click_only_during_a_pending_spell() {
+        let mut s = Session::new(1);
+        let (before, after) = crate::combat_vision::tests::dim_grid();
+        let profile = crate::shortcuts::Profile::default();
+        let sent = std::cell::Cell::new(0);
+        let send = |_: &crate::input::Diagnostic, _: isize, event: CombatInput<'_>| {
+            assert!(matches!(event, CombatInput::Click(320, 180)));
+            sent.set(sent.get() + 1);
+            Ok(())
+        };
+        s.engage_armed = true;
+        s.observe_combat(true, false, true, false);
+        s.turn_visual_active = true;
+        s.invocation_attempted = 1;
+        s.invocation_pending = Some((Instant::now() - INVOCATION_FIRST_SCAN, 0, before));
+        for _ in 0..2 {
+            s.farm_frame(1, &after, &profile, true, &send);
+        }
+        assert_eq!(sent.get(), 1);
+        assert!(s.invocation_pending.is_none());
+        assert_eq!(s.ready_attempts, 0);
     }
 
     #[test]

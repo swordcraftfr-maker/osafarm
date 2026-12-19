@@ -328,6 +328,14 @@ fn resembles_summon_blue(c: Color32) -> bool {
     summon_blue(c) || (b>=100 && b-r>=21 && b-g>=15 && g>=r-3 && g-r<=35)
 }
 
+// A shaded spell can lose absolute brightness while retaining blue contrast.
+// This mask is only used on a second pass with independent grid evidence.
+fn shaded_blue(c: Color32) -> bool {
+    let (r, g, b) = (i16::from(c.r()), i16::from(c.g()), i16::from(c.b()));
+    resembles_summon_blue(c)
+        || (b >= 60 && b - r >= 16 && b - g >= 11 && (-3..=35).contains(&(g - r)))
+}
+
 fn color_distance(a:Color32,b:Color32)->u8 {
     a.r().abs_diff(b.r()).max(a.g().abs_diff(b.g())).max(a.b().abs_diff(b.b()))
 }
@@ -460,7 +468,80 @@ fn matching_grid(
     })
 }
 
-fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors:&[Bounds]) -> Result<(), String> {
+// Establish two independent diagonals painted by the same selection.
+// A static blue decoration or a row of highlights is insufficient.
+fn changed_axes(
+    before: &ColorImage,
+    after: &ColorImage,
+    tile: Bounds,
+    neighbors: &[Bounds],
+    accepts: impl Fn(Bounds) -> bool,
+) -> bool {
+    let (cx, cy) = tile.center();
+    let center = center_color(after, tile);
+    grid_scales(after.size, tile).any(|scale| {
+        let mut axes = [false; 2];
+        for &other in neighbors {
+            if !grid_offset_matches(scale, tile, other, (GRID_X, GRID_Y)) {
+                continue;
+            }
+            let old = center_color(before, other);
+            let new = center_color(after, other);
+            if !shaded_blue(old)
+                && shaded_blue(new)
+                && color_distance(old, new) >= 18
+                && color_distance(new, center) <= 24
+                && accepts(other)
+            {
+                let (x, y) = other.center();
+                axes[usize::from((x > cx) == (y > cy))] = true;
+            }
+        }
+        axes == [true, true]
+    })
+}
+
+// Movement tint varies in brightness. Require a consistent green-blue gap,
+// a gradient (not a solid green object) and an intact core on each witness.
+fn movement_gradient(image: &ColorImage, tile: Bounds, reference: Color32) -> bool {
+    let (cx, cy) = tile.center();
+    let (rx, ry) = (
+        (tile.width() - 1) as f32 * 0.5,
+        (tile.height() - 1) as f32 * 0.5,
+    );
+    let gap = i16::from(reference.g()) - i16::from(reference.b());
+    if gap < 55 || reference.g() <= reference.r() || reference.r() <= reference.b() {
+        return false;
+    }
+    let (mut lo, mut hi) = (u8::MAX, u8::MIN);
+    let (mut total, mut good) = (0, 0);
+    for y in tile.top..=tile.bottom {
+        for x in tile.left..=tile.right {
+            let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
+            if radius > FLOOR_INTERIOR {
+                continue;
+            }
+            total += 1;
+            let c = image.pixels[y * image.size[0] + x];
+            let matches = c.g() > c.r()
+                && c.r() > c.b()
+                && (i16::from(c.g()) - i16::from(c.b()) - gap).abs() <= 10
+                && color_distance(c, reference) <= 48;
+            if matches {
+                good += 1;
+                if radius <= FLOOR_CORE {
+                    lo = lo.min(c.r());
+                    hi = hi.max(c.r());
+                }
+            } else if radius <= FLOOR_CORE {
+                return false;
+            }
+        }
+    }
+    total > 0 && hi.saturating_sub(lo) >= 14 && good * 100 >= total * FLOOR_MIN_PERCENT
+}
+
+fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors:&[Bounds], adaptive: bool) -> Result<(), String> {
     let [w, h] = after.size;
     if tile.left == 0 || tile.top == 0 || tile.right + 1 == w || tile.bottom + 1 == h {
         return Err("edge".into());
@@ -473,6 +554,8 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
     let center=center_color(before,tile);
     let after_center = center_color(after, tile);
     let center_delta = rgb_delta(center, after_center);
+    let preview = if adaptive { shaded_blue } else { resembles_summon_blue };
+
     let grid_has_both_axes = grid_scales(after.size, tile).any(|scale| {
         let mut axes = [false; 2];
         for &neighbor in neighbors {
@@ -501,7 +584,8 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
                 let is_floor=floor(before.pixels[p]);
                 floor_pixels+=usize::from(is_floor);
                 core_misses+=usize::from(radius<=FLOOR_CORE && !is_floor);
-                prior_blue+=usize::from(resembles_summon_blue(before.pixels[p]));
+                prior_blue+=usize::from(resembles_summon_blue(before.pixels[p])
+                    || (radius<=FLOOR_CORE && shaded_blue(before.pixels[p])));
                 let close=color_distance(center,before.pixels[p])<=12;
                 similar+=usize::from(close);
                 irregular_core+=usize::from(radius<=FLOOR_CORE && !close);
@@ -529,7 +613,7 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
             }
             if radius <= TILE_INTERIOR {
                 preview_area+=1;
-                let matches=resembles_summon_blue(after.pixels[p]) && color_distance(before.pixels[p],after.pixels[p])>=18;
+                let matches=preview(after.pixels[p]) && color_distance(before.pixels[p],after.pixels[p])>=18;
                 preview_misses+=usize::from(!matches);
                 preview_core_misses+=usize::from(radius<=FLOOR_CORE && !matches);
             }
@@ -552,7 +636,14 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
         && coherent * 100 >= inspected * FLOOR_MIN_PERCENT;
     let shaded_floor = shaded_grid && shaded_core_misses == 0
         && shaded * 100 >= inspected * FLOOR_MIN_PERCENT;
-    if prior_blue>0 || (!known_floor && !like_floor && !transition_floor && !patterned_floor && !shaded_floor) {
+    let supported = known_floor || like_floor || transition_floor || patterned_floor || shaded_floor;
+    let movement = adaptive && !supported && prior_blue == 0 && movement_gradient(before, tile, center);
+    if adaptive && !changed_axes(before, after, tile, neighbors, |other| {
+        !movement || movement_gradient(before, other, center)
+    }) {
+        return Err("unconfirmed_axes".into());
+    }
+    if prior_blue>0 || !(supported || movement) {
         let target = center_color(after, tile);
         return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} transition={transition_pixels}/{inspected} transition_core_misses={transition_core_misses} shade={shaded}/{inspected} grid_axes={grid_has_both_axes} coherent={coherent}/{inspected} coherent_core_misses={coherent_core_misses} center_rgb={},{},{} after_rgb={},{},{}",center.r(),center.g(),center.b(),target.r(),target.g(),target.b()));
     }
@@ -1002,6 +1093,100 @@ pub(crate) mod tests {
         assert!(stale.contains("before_blue=") && stale.contains("center_rgb=66,85,162"));
     }
 
+    pub(crate) fn dim_grid() -> (ColorImage, ColorImage) {
+        let before = ColorImage::new([640, 360], Color32::from_rgb(186, 184, 89));
+        let mut after = before.clone();
+        let dim = Color32::from_rgb(35, 46, 75);
+        for p in [(320, 180), (289, 164), (351, 164)] {
+            diamond(&mut after, p, 27, 13, dim);
+        }
+        (before, after)
+    }
+
+    #[test]
+    fn preserves_clear_and_olive_targets_without_fallback() {
+        for (ground, tint) in [
+            (
+                Color32::from_rgb(210, 230, 218),
+                Color32::from_rgb(72, 90, 162),
+            ),
+            (
+                Color32::from_rgb(186, 184, 89),
+                Color32::from_rgb(89, 100, 128),
+            ),
+        ] {
+            let before = ColorImage::new([640, 360], ground);
+            let mut after = before.clone();
+            for p in [(320, 180), (351, 196)] {
+                diamond(&mut after, p, 27, 13, tint);
+            }
+            assert_eq!(
+                super::summon_target(&before, &after, |report| {
+                    assert!(!report.contains("adaptive="));
+                }),
+                Some((320, 180))
+            );
+        }
+    }
+
+    #[test]
+    fn dark_grid_needs_two_changed_axes_and_no_previous_preview() {
+        let (before, after) = dim_grid();
+        assert!(!placement_zone(&after));
+        assert_eq!(super::summon_preview_centers(&after).len(), 3);
+        assert_eq!(summon_target(&before, &after), Some((320, 180)));
+        let mut prior = before.clone();
+        diamond(
+            &mut prior,
+            (289, 164),
+            27,
+            13,
+            Color32::from_rgb(35, 46, 75),
+        );
+        assert_eq!(summon_target(&prior, &after), None);
+        let mut bright = after.clone();
+        for p in [(320, 180), (289, 164), (351, 164)] {
+            diamond(&mut bright, p, 27, 13, BLUE);
+        }
+        assert_eq!(summon_target(&after, &bright), None);
+        let mut blocked = after.clone();
+        blocked.pixels[180 * 640 + 321] = STONE;
+        assert_eq!(summon_target(&before, &blocked), None);
+    }
+
+    #[test]
+    fn mixed_brightness_grid_keeps_the_dim_target_in_click_checks() {
+        let (_, mut after) = dim_grid();
+        for p in [(289, 164), (351, 164)] {
+            diamond(&mut after, p, 27, 13, BLUE);
+        }
+        let centers = super::summon_preview_centers(&after);
+        assert_eq!(centers.len(), 3);
+        assert!(centers.contains(&(320, 180)));
+    }
+
+    #[test]
+    fn movement_gradient_requires_a_clear_core_and_matching_witnesses() {
+        let (mut before, mut after) = dim_grid();
+        for (i, p) in before.pixels.iter_mut().enumerate() {
+            let v = ((i % 640) % 35) as u8;
+            *p = Color32::from_rgb(65 + v, 174 + v / 2, 36 + v / 2);
+        }
+        // A dark overlay isolates the fallback from the legacy olive transition.
+        for (old, new) in before.pixels.iter().zip(&mut after.pixels) {
+            if !shaded_blue(*new) {
+                *new = *old;
+            }
+        }
+        assert!(super::scan_grid(&before, &after, false).0.is_none());
+        assert_eq!(summon_target(&before, &after), Some((320, 180)));
+        for (x, y) in [(325, 180), (289, 164), (351, 164)] {
+            let mut occupied = before.clone();
+            occupied.pixels[y * 640 + x] = STONE;
+            assert_eq!(summon_target(&occupied, &after), None);
+        }
+    }
+
     #[test]
     fn refuses_single_unconfirmed_diamond_and_inconsistent_images() {
         let before = ColorImage::new([1280, 720], FLOOR);
@@ -1020,34 +1205,81 @@ pub(crate) mod tests {
     }
 }
 
+/// Without a button we only need presence to keep a pending spell alive.
+/// Avoid a second full-frame mask when the normal grid is already visible.
+pub fn has_summon_preview(image: &ColorImage) -> bool {
+    valid(image)
+        && (!preview_tiles(image, resembles_summon_blue).is_empty()
+            || !preview_tiles(image, shaded_blue).is_empty())
+}
+
 /// Read-only preview: match the interior of a diamond and its grid neighbors.
 /// This deliberately does not assert that the spell was selected or can be cast.
 pub fn summon_preview_centers(image: &ColorImage) -> Vec<(i32, i32)> {
-    if !valid(image) { return Vec::new(); }
-    let [w, h] = image.size;
-    let tiles: Vec<_> = components(image, resembles_summon_blue).filter(|&tile| {
-        if summon_rejection(image.size, tile).is_some() || tile.left == 0 || tile.top == 0
-            || tile.right + 1 == w || tile.bottom + 1 == h {
-            return false;
+    if !valid(image) {
+        return Vec::new();
+    }
+    // Keep the original coordinates when both masks see the same cell.
+    // The post-click check must also see dim cells in a mixed grid.
+    let mut tiles = preview_tiles(image, resembles_summon_blue);
+    for tile in preview_tiles(image, shaded_blue) {
+        let (x, y) = tile.center();
+        if !tiles.iter().any(|existing| {
+            let (a, b) = existing.center();
+            (x - a).abs() <= tile.width() as f32 * 0.20
+                && (y - b).abs() <= tile.height() as f32 * 0.20
+        }) {
+            tiles.push(tile);
         }
-        let (cx, cy) = tile.center();
-        let (rx, ry) = ((tile.width() - 1) as f32 / 2.0, (tile.height() - 1) as f32 / 2.0);
-        let (mut covered, mut total) = (0, 0);
-        for y in tile.top..=tile.bottom {
-            for x in tile.left..=tile.right {
-                let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
-                if radius <= 0.85 {
-                    total += 1;
-                    covered += usize::from(resembles_summon_blue(image.pixels[y*w+x]));
+    }
+    tiles
+        .into_iter()
+        .map(|tile| {
+            let (x, y) = tile.center();
+            (x.round() as i32, y.round() as i32)
+        })
+        .collect()
+}
+
+fn preview_tiles(image: &ColorImage, preview: fn(Color32) -> bool) -> Vec<Bounds> {
+    let [w, h] = image.size;
+    let tiles: Vec<_> = components(image, preview)
+        .filter(|&tile| {
+            if summon_rejection(image.size, tile).is_some()
+                || tile.left == 0
+                || tile.top == 0
+                || tile.right + 1 == w
+                || tile.bottom + 1 == h
+            {
+                return false;
+            }
+            let (cx, cy) = tile.center();
+            let (rx, ry) = (
+                (tile.width() - 1) as f32 / 2.0,
+                (tile.height() - 1) as f32 / 2.0,
+            );
+            let (mut covered, mut total) = (0, 0);
+            for y in tile.top..=tile.bottom {
+                for x in tile.left..=tile.right {
+                    let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
+                    if radius <= 0.85 {
+                        total += 1;
+                        covered += usize::from(preview(image.pixels[y * w + x]));
+                    }
                 }
             }
-        }
-        total > 0 && covered * 100 >= total * 96
-            && resembles_summon_blue(center_color(image, tile))
-    }).collect();
-    tiles.iter().copied()
-        .filter(|&tile| tiles.iter().copied().any(|other| grid_neighbors(image.size, tile, other)))
-        .map(|tile| { let (x,y) = tile.center(); (x.round() as i32, y.round() as i32) })
+            total > 0 && covered * 100 >= total * 96 && preview(center_color(image, tile))
+        })
+        .collect();
+    tiles
+        .iter()
+        .copied()
+        .filter(|&tile| {
+            tiles
+                .iter()
+                .copied()
+                .any(|other| grid_neighbors(image.size, tile, other))
+        })
         .collect()
 }
 
@@ -1059,28 +1291,71 @@ pub fn summon_target(
     log: impl FnOnce(&str),
 ) -> Option<(i32, i32)> {
     if before.size != after.size || !valid(before) || !valid(after) {
-        log(&format!("components=0 invalid_frames before={:?} after={:?}", before.size, after.size));
+        log(&format!(
+            "components=0 invalid_frames before={:?} after={:?}",
+            before.size, after.size
+        ));
         return None;
     }
+    let (target, mut report) = scan_grid(before, after, false);
+    let selected = if target.is_none() && before.pixels != after.pixels {
+        let (fallback, detail) = scan_grid(before, after, true);
+        let _ = write!(report, " adaptive={detail}");
+        fallback
+    } else {
+        target
+    };
+    let _ = write!(report, " selected={selected:?}");
+    log(&report);
+    selected
+}
+
+fn scan_grid(
+    before: &ColorImage,
+    after: &ColorImage,
+    adaptive: bool,
+) -> (Option<(i32, i32)>, String) {
     let [w, h] = after.size;
-    let components: Vec<_> = components(after, resembles_summon_blue)
+    let mask = if adaptive {
+        shaded_blue
+    } else {
+        resembles_summon_blue
+    };
+    let components: Vec<_> = components(after, mask)
         .map(|tile| (tile, summon_rejection(after.size, tile)))
         .collect();
     // A painted but occupied tile is still grid evidence. Check occupancy
     // only after finding neighbors, and only on the candidate to click.
-    let tiles: Vec<_> = components.iter().filter_map(|&(t, r)| r.is_none().then_some(t)).collect();
+    let tiles: Vec<_> = components
+        .iter()
+        .filter_map(|&(t, r)| r.is_none().then_some(t))
+        .collect();
     let mut report = format!("components={} frame={w}x{h}", components.len());
     let mut best = None;
-    let rank = |(x, y): (i32, i32)| (geo::center_distance_key([w, h], x as usize, y as usize), y, x);
+    let rank = |(x, y): (i32, i32)| {
+        (
+            geo::center_distance_key([w, h], x as usize, y as usize),
+            y,
+            x,
+        )
+    };
     for (tile, rejection) in components {
         let (x, y) = tile.center();
         let center = (x.round() as i32, y.round() as i32);
-        let neighbors:Vec<_>=if rejection.is_none(){tiles.iter().copied().filter(|&other|grid_neighbors(after.size,tile,other)).collect()}else{Vec::new()};
+        let neighbors: Vec<_> = if rejection.is_none() {
+            tiles
+                .iter()
+                .copied()
+                .filter(|&other| grid_neighbors(after.size, tile, other))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let (reason, detail) = if let Some(reason) = rejection {
             (reason, String::new())
         } else if neighbors.is_empty() {
             ("no_neighbor", String::new())
-        } else if let Err(detail) = free_diamond(before, after, tile,&neighbors) {
+        } else if let Err(detail) = free_diamond(before, after, tile, &neighbors, adaptive) {
             ("free_diamond=false", detail)
         } else {
             if best.is_none_or(|previous| rank(center) < rank(previous)) {
@@ -1088,14 +1363,20 @@ pub fn summon_target(
             }
             ("eligible", String::new())
         };
-        let _ = write!(report, " [{:.1},{:.1} {}x{} aspect={:.2} fill={:.2} {reason}",
-            x, y, tile.width(), tile.height(), tile.aspect(), tile.fill());
+        let _ = write!(
+            report,
+            " [{:.1},{:.1} {}x{} aspect={:.2} fill={:.2} {reason}",
+            x,
+            y,
+            tile.width(),
+            tile.height(),
+            tile.aspect(),
+            tile.fill()
+        );
         if !detail.is_empty() {
             let _ = write!(report, ":{detail}");
         }
         report.push(']');
     }
-    let _ = write!(report, " selected={best:?}");
-    log(&report);
-    best
+    (best, report)
 }

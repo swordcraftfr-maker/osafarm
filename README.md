@@ -1,4 +1,4 @@
-# OsaFarm 0.12.6
+# OsaFarm 0.12.7
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -18,6 +18,10 @@ Après un clic d’invocation, la première grille exploitable à partir de 1,5 
 
 ## Tester une zone dans Combat
 
+Le ciblage conserve la première case validée par la méthode habituelle. Si celle-ci ne trouve aucune cible et que l’image a changé, une deuxième analyse recherche un bleu assombri ou un dégradé vert de déplacement. Elle exige deux voisins modifiés sur deux diagonales distinctes. Une case isolée, un obstacle au cœur ou un aperçu bleu préexistant empêchent le ciblage. Le placement et les modes de clic restent inchangés.
+
+Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La présence de `adaptive=` indique que la deuxième analyse a été exécutée. `selected=None` signifie qu’aucun clic de ciblage n’a été décidé. Si `INVOCATION TARGET` apparaît, vérifier ensuite le retour Windows et la réaction visuelle.
+
 1. Affiche le terrain sans sort sélectionné et clique sur **1 · Capturer le terrain**. La session se met en pause et désarme l’engagement.
 2. Sélectionne une invocation dans le jeu, sans changer de fenêtre cible, de caméra ni de zoom. Clique sur **2 · Comparer la grille**.
 3. Les repères blancs montrent les candidats visuels. Le repère vert indique le centre choisi par le même calcul que le ciblage automatique. Aucune commande de sort ou de ciblage n’est envoyée par ce test. Si les dimensions changent, recommence les deux captures.
@@ -25,7 +29,7 @@ Après un clic d’invocation, la première grille exploitable à partir de 1,5 
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.12.6)
+## État actuel (0.12.7)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.

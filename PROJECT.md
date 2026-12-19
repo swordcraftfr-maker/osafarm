@@ -4,6 +4,13 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.12.7 — variantes de terrain
+
+- Le premier passage reste prioritaire. La détection d’un ancien aperçu sombre au cœur est renforcée. En cas d’échec, la seconde analyse valide deux axes modifiés et une couleur finale cohérente. Un dégradé de déplacement hors palette doit être retrouvé au centre et sur les deux témoins. La comparaison de la grille après clic tient compte des cases de luminosité différente.
+- Rejeu local des deux recadrages fournis avec référence avant sélection reconstituée. Les centres de ciblage initiaux restent (348, 214) sur le recadrage clair de 669 × 429 et (217, 233) sur le recadrage olive de 511 × 404. Coordonnées locales uniquement. Les images du joueur ne sont pas publiées.
+- Simulation de deux observations successives par scénario avec un sort en attente. Sur chaque recadrage, un seul ordre de clic pour l’image initiale, l’assombrissement, la désaturation et le dégradé de déplacement. Aucun pour les références déjà bleues ou identiques. Ces variantes sont synthétiques. Le jeu Windows et la réception du clic ne sont pas validés par ce test.
+- 84 tests sous Linux. Vérification croisée Windows GNU x64, Clippy avec avertissements et écarts de formatage global.
+
 ## Version 0.12.6 — surcouche et clics
 
 - Bandeau de 312 × 56 pixels avec commandes complémentaires sous Ctrl. La calibration garde son indication. Le cache de rendu suit aussi la transition en combat.
