@@ -1,5 +1,5 @@
 #[derive(Clone, Copy)]
-pub enum Command { Start, Pause, KeyboardYes, KeyboardNo, ConfirmEnd, CombatAuto }
+pub enum Command { Start, Pause, KeyboardYes, KeyboardNo, ConfirmEnd, CombatAuto, InvocationSlot(usize) }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State { Running, Paused, Stopped }
 #[cfg(windows)]
@@ -45,6 +45,15 @@ mod platform {
                 for (dst,src) in pixels.iter_mut().zip(surface.data().chunks_exact(4)){*dst=u32::from_le_bytes([src[2],src[1],src[0],src[3]]);}
             }
         }
+        if (18..=25).contains(&i) && stats.is_some() {
+            let mask=stats.and_then(|s|s.split('|').nth(8)).and_then(|s|s.parse::<u8>().ok()).unwrap_or(0);
+            let active=mask&(1u8<<(i-18))!=0;
+            pixels.fill(if active{0xff186957}else{0xff253244});
+            SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
+            let text:Vec<u16>=format!("Inv. {} {}",i-17,if active{"ON"}else{"OFF"}).encode_utf16().collect();
+            TextOutW(dc,5,9,text.as_ptr(),text.len() as i32);GdiFlush();
+            for p in pixels.iter_mut(){*p|=0xff000000;}
+        }
         if i==15 {
             let parts:Vec<&str>=stats.unwrap_or("").split('|').collect();
             SetBkMode(dc,TRANSPARENT as i32);
@@ -57,7 +66,7 @@ mod platform {
             DrawTextW(dc,msg.as_ptr(),msg.len() as i32,&mut rect,DT_WORDBREAK|DT_END_ELLIPSIS);
             GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
         }
-        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.ends_with("|1")){"Engagement : ON"}else{"Engagement : OFF"}}else{"Fin confirmée"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
+        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.split('|').nth(6)==Some("1")){"Engagement : ON"}else{"Engagement : OFF"}}else{"Fin confirmée"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -139,23 +148,23 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 18], geometry: [Option<(i32,i32,i32,i32)>; 18], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
+    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 26], geometry: [Option<(i32,i32,i32,i32)>; 26], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
     impl Default for Outline {
-        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 18], geometry: [None; 18], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
+        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 26], geometry: [None; 26], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } for &h in &self.group_bars{ShowWindow(h,SW_HIDE);} }
-            self.group_signature.clear();self.geometry = [None; 18]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
+            self.group_signature.clear();self.geometry = [None; 26]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
                 let mut result=None;
-                for i in [5,9,10,16,17] {
+                for i in [5,9,10,16,17,18,19,20,21,22,23,24,25] {
                     let h=self.bars[i];
                     if !h.is_null() && GetWindowLongPtrW(h,GWLP_USERDATA)!=0 {
                         SetWindowLongPtrW(h,GWLP_USERDATA,0);
-                        if self.geometry[i].is_some() {result=match i {17=>Some(Command::CombatAuto),16=>Some(Command::ConfirmEnd),9=>Some(Command::KeyboardYes),10=>Some(Command::KeyboardNo),_=>self.visual.map(|(state,_)|if state==State::Running {Command::Pause} else {Command::Start})};}
+                        if self.geometry[i].is_some() {result=match i {18..=25=>Some(Command::InvocationSlot(i-18)),17=>Some(Command::CombatAuto),16=>Some(Command::ConfirmEnd),9=>Some(Command::KeyboardYes),10=>Some(Command::KeyboardNo),_=>self.visual.map(|(state,_)|if state==State::Running {Command::Pause} else {Command::Start})};}
                     }
                 }
                 result
@@ -183,7 +192,7 @@ mod platform {
                 let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
                 let mut origin=POINT{x:0,y:0};let origin_ok=ClientToScreen(h,&mut origin)!=0;let bounds_ok=bounds.is_some() && origin_ok;
                 let (bx,by,bw,bh)=bounds.unwrap_or((0,0,4,4));let bx=bx+origin.x;let by=by+origin.y;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+94,312,88),(r.left+12,r.top+224,150,28),(r.left+12,r.top+184,312,38)];
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+94,312,88),(r.left+12,r.top+224,150,28),(r.left+12,r.top+184,312,38),(r.left+12,r.top+260,74,34),(r.left+91,r.top+260,74,34),(r.left+170,r.top+260,74,34),(r.left+249,r.top+260,74,34),(r.left+12,r.top+299,74,34),(r.left+91,r.top+299,74,34),(r.left+170,r.top+299,74,34),(r.left+249,r.top+299,74,34)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -198,17 +207,17 @@ mod platform {
                 let state_changed=self.visual.map(|v|v.0)!=Some(state);
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     if self.bars[i].is_null() {
-                        self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if ![5,9,10,16,17].contains(&i) {WS_EX_TRANSPARENT} else {0}, if ![5,9,10,16,17].contains(&i) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
+                        self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if !([5,9,10,16,17].contains(&i)||i>=18) {WS_EX_TRANSPARENT} else {0}, if !([5,9,10,16,17].contains(&i)||i>=18) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { complete=false; continue; }
                         if i>=11 {let _=SetWindowDisplayAffinity(self.bars[i],0x11);}
                         
                     }
                     let bar=self.bars[i];
-                    if ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
-                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !([4,15,17].contains(&i) && self.stats.as_deref()!=stats) && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
+                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !(([4,15,17].contains(&i)||i>=18) && self.stats.as_deref()!=stats) && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
                     if !present(bar,i,x,y,w,t,state,seconds,notice,panel,stats) { complete=false; continue; }
                     if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { complete=false; continue; }
                     self.geometry[i] = Some((x,y,w,t));
