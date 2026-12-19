@@ -22,7 +22,7 @@ impl Worker {
             let mut since = Instant::now();
             while !flag.load(Ordering::Relaxed) {
                 let start = Instant::now();
-                let result = vision::capture(Some(target));
+                let result = if crate::input::game_active(target) {vision::capture(Some(target))} else {Err("Jeu inactif : capture suspendue".into())};
                 let latency = start.elapsed().as_secs_f64()*1000.0;
                 let mut panel=None;
                 let status = match result {
