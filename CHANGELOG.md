@@ -170,3 +170,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.12
 - Détection prioritaire du bandeau indépendamment des menus adjacents.
+
+## 0.8.0
+- OCR expérimental du nom et des six caractéristiques ; affichage HUD et actualisation manuelle.
