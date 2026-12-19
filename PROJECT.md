@@ -68,3 +68,5 @@ Arrière-plan strict uniquement, SendMessage par défaut. Clavier non fonctionne
 
 ## Etat v0.5.8
 Refonte ergonomique du diagnostic souris, arrière-plan strict conservé. Validation Windows en attente.
+
+Compilation Windows v0.5.8 confirmée par utilisateur avec avertissement float_literal_f32_fallback ; correctif explicite f32 publié, recompilation à confirmer.
