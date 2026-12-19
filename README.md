@@ -1,4 +1,4 @@
-# OsaFarm 0.5.2
+# OsaFarm 0.5.3
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -29,8 +29,10 @@ Version 0.4.5 : bouton contextuel lecture/pause unique sur le bandeau ; arret da
 Version 0.4.6 : maintenir Ctrl pour garder le bandeau visible et utiliser le bouton lecture/pause. Masquage au survol sans Ctrl. Arret dans application principale. Validation Windows en attente.
 
 ## Diagnostic des entrées
-Tests manuels PostMessage, SendMessageTimeout et SendInput. Coordonnées client, délai 3 secondes, F8 annule avant émission. SendInput exige confirmation VM et cible active. Retour API ne confirme pas réaction du jeu. Compilation non vérifiée.
+Tests manuels PostMessage, SendMessageTimeout et SendInput. Coordonnées client, délai 3 secondes, F8 annule avant émission. SendInput exige autorisation explicite du déplacement de la souris et cible active, sans obligation de VM. Retour API ne confirme pas réaction du jeu. Compilation non vérifiée.
 
 Version 0.5.1 : avertissement overlay avant et après test, erreurs Win32 et validation des fenêtres enfants pour SendInput. Réaction du jeu non confirmée.
 
 Version 0.5.2 : armer le test dans Souris et entrées, viser dans le jeu puis appuyer sur ² ou F9. Cercle de ciblage pendant trois secondes. Compilation non vérifiée.
+
+Version 0.5.3 : destinataire HWND sous le point au moment du clic, coordonnées enfant, classe et focus dans le journal. SendInput hors VM avec tentative de restauration du curseur. Compilation non vérifiée.
