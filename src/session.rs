@@ -87,6 +87,9 @@ pub struct Character {
     pub mp: Option<u32>,
 }
 pub struct Session {
+    farm_job:Option<std::sync::mpsc::Receiver<Result<Vec<crate::farming::Group>,String>>>,
+    farm_since:Option<Instant>,
+    farm_notice:String,
     panel:Option<vision::PanelRect>,
     pub panel_test:bool,
     pub ocr_status:String,
@@ -111,7 +114,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -127,8 +130,8 @@ impl Session {
     pub fn start(&mut self) {
         if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h,self.panel_test||self.ocr_requested)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
-    pub fn pause(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
-    pub fn stop(&mut self) { self.ocr_job=None;self.ocr_requested=false; self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn pause(&mut self) { self.farm_job=None;self.farm_since=None;self.farm_notice.clear(); self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
+    pub fn stop(&mut self) { self.farm_job=None;self.farm_since=None;self.farm_notice.clear(); self.ocr_job=None;self.ocr_requested=false; self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn refresh_character(&mut self){if self.target.is_none()||self.ocr_job.is_some(){return;}self.ocr_requested=true;self.ocr_since=Instant::now();self.ocr_status="Activez le jeu ; ouverture C".into();self.panel_open_pending=self.panel.is_none();if let Some(h)=self.target{if self.running(){self.worker=Some(Worker::start(h,true));}}}
     pub fn ocr_busy(&self)->bool { self.ocr_requested || self.ocr_job.is_some() }
     pub fn panel_geometry(&self)->Option<vision::PanelRect>{self.panel}
@@ -148,6 +151,7 @@ impl Session {
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
+                overlay::Command::CombatAuto=>{if let Some(h)=self.target{if !self.ocr_busy()&&self.farm_job.is_none()&&self.farm_since.is_none(){match self.input.show_groups(h){Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Recherche des groupes...".into();},Err(e)=>self.farm_notice=e}}}},
                 overlay::Command::RefreshCharacter=>{if selected && self.target.is_some_and(crate::input::game_active) && self.ocr_job.is_none(){self.refresh_character();}},
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
@@ -175,6 +179,15 @@ impl Session {
                 if !self.running(){self.start();}
             }
         }
+        if !selected||inactive {self.farm_since=None;self.farm_job=None;self.farm_notice.clear();}
+        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(650)){
+            self.farm_since=None;
+            if let Some(h)=self.target{let(tx,rx)=std::sync::mpsc::channel();self.farm_job=Some(rx);std::thread::spawn(move||{let result=if crate::input::game_active(h){vision::capture(Some(h)).and_then(|image|crate::farming::scan(&image))}else{Err("Jeu inactif".into())};let _=tx.send(result);});}
+        }
+        if let Some(rx)=&self.farm_job{match rx.try_recv(){
+            Ok(result)=>{self.farm_job=None;self.farm_notice=match result{Ok(groups)=>groups.first().map(|g|format!("{} groupes ; meilleur : niv. {} / {} XP ({},{})",groups.len(),g.level,g.xp,g.x,g.y)).unwrap_or("Aucun groupe fiable".into()),Err(e)=>e};},
+            Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.farm_job=None;self.farm_notice="Analyse interrompue".into();},_=>{}
+        }}
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
         if let Some(worker)=&self.worker {
@@ -184,7 +197,7 @@ impl Session {
         }
         if let Some(rx)=&self.ocr_job {match rx.try_recv(){Ok(result)=>{self.ocr_job=None;self.ocr_requested=false;match result{Ok(r)=>{if let Some(name)=r.name{self.character.name=name;}self.character.stats=r.stats;self.ocr_status=if self.character.stats.iter().all(Option::is_some){"Caractéristiques lues (à vérifier)".into()}else{"Lecture partielle : déplacez le panneau puis actualisez".into()};},Err(e)=>self.ocr_status=e}},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.ocr_job=None;self.ocr_requested=false;self.ocr_status="OCR interrompu".into();},_=>{}}}else if self.ocr_requested && !inactive && self.ocr_since.elapsed()>Duration::from_secs(4){self.ocr_status="Déplacez la fenêtre Caractéristiques pour faciliter la détection".into();}
         let stats=format!("{}|VIT {}  FOR {}|INT {}  CHA {}|AGI {}  SAG {}",if self.character.name.is_empty(){"Personnage"}else{&self.character.name},self.character.stats[0].map_or("?".into(),|v|v.to_string()),self.character.stats[1].map_or("?".into(),|v|v.to_string()),self.character.stats[2].map_or("?".into(),|v|v.to_string()),self.character.stats[3].map_or("?".into(),|v|v.to_string()),self.character.stats[4].map_or("?".into(),|v|v.to_string()),self.character.stats[5].map_or("?".into(),|v|v.to_string()));
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref().or(if self.ocr_requested||!self.ocr_status.is_empty(){Some(self.ocr_status.as_str())}else{None}),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats));
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref().or(if !self.farm_notice.is_empty(){Some(self.farm_notice.as_str())}else{None}).or(if self.ocr_requested||!self.ocr_status.is_empty(){Some(self.ocr_status.as_str())}else{None}),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats));
     }
 }
 #[cfg(test)]
