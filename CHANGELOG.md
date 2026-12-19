@@ -306,3 +306,7 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.12.2
 - Grille compacte de 24 icônes et calibration manuelle F9.
+
+## 0.12.3
+- Masquage au survol sauf Ctrl.
+- Calibration par Ctrl + clic et journalisation.
