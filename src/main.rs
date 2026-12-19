@@ -157,6 +157,24 @@ impl eframe::App for App {
                 egui::Grid::new("ocr_diagnostic_values").striped(true).show(ui,|ui|{
                     for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(*label);ui.label(s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into()));ui.end_row();}
                 });
+                ui.separator();
+                ui.heading("OCR des groupes");
+                if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}
+                ui.label(s.farm_status());
+                egui::ScrollArea::vertical().id_salt("farm_ocr_images").max_height(380.0).show(ui,|ui|{
+                    for (i,g) in s.farm_results().iter().enumerate(){
+                        ui.group(|ui|{
+                            ui.label(format!("Groupe {} : niveau {} / XP {}",i+1,if g.level>0{g.level.to_string()}else{"?".into()},if g.xp>0{g.xp.to_string()}else{"?".into()}));
+                            ui.label(format!("Niveau : {} | XP : {}",g.raw_level,g.raw_xp));
+                            for (label,image) in [("Capture",&g.original),("Masque niveau",&g.level_mask),("Masque XP",&g.xp_mask)]{
+                                ui.label(label);
+                                let texture=ui.ctx().load_texture(format!("farm_{i}_{label}"),image.clone(),egui::TextureOptions::NEAREST);
+                                let size=texture.size_vec2();let scale=(ui.available_width()/size.x).min(1.0);
+                                ui.add(egui::Image::new(&texture).fit_to_exact_size(size*scale));
+                            }
+                        });
+                    }
+                });
             }
             else if self.page==9 {self.shortcuts.ui(ui);}
             else if self.page==10 {s.input.ui(ui,s.target);ui.separator();ui.heading("Diagnostic des groupes");if ui.button("Lancer / annuler l’analyse Z").clicked(){s.toggle_farm();}ui.label(s.farm_status());for g in s.farm_results(){ui.label(format!("Niveau OCR : {:?} | XP OCR : {:?}",g.raw_level,g.raw_xp));}}
