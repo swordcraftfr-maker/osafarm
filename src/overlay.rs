@@ -145,7 +145,7 @@ mod platform {
                     draw(match phase {2=>"Confirmez uniquement si le test a réussi.",1=>"Envoi de la touche I",_=>"Vérifiez les commandes avant de continuer."},20,116,14,400,0x00c5b9aa);
                 }
             }else{
-                draw(if i==9 {if phase==2 {"Oui, valider"}else{"Tester le clavier"}}else if phase==2 {"Non, réessayer"}else{"Continuer"},16,10,16,600,if i==9 && !enabled {0x009b9286}else{0x00f5f2ed});
+                draw(if i==9 {if phase==2 {"Oui, valider"}else{"Tester le clavier (I)"}}else if phase==2 {"Non, réessayer"}else{"Annuler"},16,10,16,600,if i==9 && !enabled {0x009b9286}else{0x00f5f2ed});
             }
             GdiFlush();
             for yy in 0..t {for xx in 0..w {let dx=(radius-xx).max(xx-(w-1-radius)).max(0);let dy=(radius-yy).max(yy-(t-1-radius)).max(0);let p=&mut pixels[(yy*w+xx) as usize];if dx*dx+dy*dy>radius*radius {*p=0;}else{*p|=0xff000000;}}}
