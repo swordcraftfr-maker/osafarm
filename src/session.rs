@@ -83,6 +83,7 @@ impl Session {
         if self.target != target {
             self.stop();
             self.target=target;
+            self.input.open_keyboard_prompt();
             self.character=Character::default();
             self.status="Fenêtre sélectionnée".into();
         }
@@ -98,12 +99,14 @@ impl Session {
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
                 overlay::Command::Start=>self.start(),
+                overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
+                overlay::Command::KeyboardNo=>self.input.keyboard_action(self.target,false),
                 overlay::Command::Pause=>if self.running() {self.pause();},
             }}
         }
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker());
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel());
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
                 if let Some(s)=slot.take() { self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
