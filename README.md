@@ -166,3 +166,5 @@ Version 0.11.3 : autorisation d’engagement persistante pendant le combat ; OFF
 Version 0.11.4 : validation clavier avant engagement ; aucun dialogue clavier pendant le combat verrouillé. F1 manuel si validation perdue.
 
 Version 0.11.5 : détection expérimentale du résultat doré, Échap unique et reprise après disparition confirmée et présence de candidats.
+
+Version 0.11.6 : détection du ruban doré multi-échelle et diagnostic du verrou de combat ; reprise de la recherche même sans monstre immédiatement visible.
