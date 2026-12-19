@@ -212,13 +212,13 @@ impl Diagnostic {
     }
 }
 #[cfg(windows)]
-fn test_key()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse::*; let k=MapVirtualKeyW(0x29,3); GetAsyncKeyState(k as i32)<0 || GetAsyncKeyState(0x78)<0}}
+pub fn test_key()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse::*; let k=MapVirtualKeyW(0x29,3); GetAsyncKeyState(k as i32)<0 || GetAsyncKeyState(0x78)<0}}
 #[cfg(not(windows))]
-fn test_key()->bool {false}
+pub fn test_key()->bool {false}
 #[cfg(windows)]
-fn cursor_target(target:isize)->Option<(i32,i32)> {unsafe {use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ScreenToClient,UI::WindowsAndMessaging::*};let h=target as HWND;let mut p:POINT=std::mem::zeroed();let mut r:RECT=std::mem::zeroed();if GetCursorPos(&mut p)==0 || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || ScreenToClient(h,&mut p)==0 || GetClientRect(h,&mut r)==0 || p.x<0 || p.y<0 || p.x>=r.right || p.y>=r.bottom {None}else{Some((p.x,p.y))}}}
+pub fn cursor_target(target:isize)->Option<(i32,i32)> {unsafe {use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ScreenToClient,UI::WindowsAndMessaging::*};let h=target as HWND;let mut p:POINT=std::mem::zeroed();let mut r:RECT=std::mem::zeroed();if GetCursorPos(&mut p)==0 || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || ScreenToClient(h,&mut p)==0 || GetClientRect(h,&mut r)==0 || p.x<0 || p.y<0 || p.x>=r.right || p.y>=r.bottom {None}else{Some((p.x,p.y))}}}
 #[cfg(not(windows))]
-fn cursor_target(_:isize)->Option<(i32,i32)>{None}
+pub fn cursor_target(_:isize)->Option<(i32,i32)>{None}
 #[cfg(windows)]
 fn emergency()->bool {unsafe {windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x77)<0}}
 #[cfg(not(windows))]
