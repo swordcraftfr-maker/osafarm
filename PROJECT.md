@@ -196,3 +196,6 @@ Commande farming commune HUD et diagnostic ; démarrage explicite de la session 
 
 ## Etat v0.9.5
 Suppression du verrou de présentation unique du dialogue clavier pendant le farming. Validation I toujours requise.
+
+## Etat v0.9.6
+Test de pression Z temporisée via PostMessage. Réaction effective du jeu non confirmée.
