@@ -55,10 +55,6 @@ mod platform {
                 let rgb=icon.get(k..k+6).and_then(|v|u32::from_str_radix(v,16).ok()).unwrap_or(0x253244);
                 pixels[(yy*w+xx) as usize]=0xff000000|rgb;
             }}
-            for yy in 2..12 {for xx in 2..16 {pixels[(yy*w+xx) as usize]=0xff101720;}}
-            SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
-            let text:Vec<u16>=format!("{}",i-17).encode_utf16().collect();
-            TextOutW(dc,2,0,text.as_ptr(),text.len() as i32);GdiFlush();
             for p in pixels.iter_mut(){*p|=0xff000000;}
         }
         if i>=43 {
