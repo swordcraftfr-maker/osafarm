@@ -280,3 +280,6 @@ Calibration manuelle et miniatures statiques par session. Pas de persistance ni 
 
 ## Etat v0.12.3
 Masquage au survol des panneaux principaux et contrôles, calibration Ctrl + clic. Clic physique transmis au jeu ; validation Windows requise.
+
+## Etat v0.12.4
+Indices masque, calibration et icônes corrigés. Quadrillage transparent 24 cases après calibration, visible sous Ctrl. Validation Windows requise.
