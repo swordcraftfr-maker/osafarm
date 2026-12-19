@@ -172,7 +172,7 @@ impl Session {
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
-                overlay::Command::CombatAuto=>{if self.combat_pending{self.farm_notice="Combat en cours : arrêt requis avant nouvel engagement".into();}else{self.engage_armed=!self.engage_armed;}self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
+                overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::RefreshCharacter=>{if selected && self.target.is_some_and(crate::input::game_active) && self.ocr_job.is_none(){self.refresh_character();}},
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
@@ -213,9 +213,9 @@ impl Session {
                 self.farm_manual_at=Some(Instant::now());
                 if let Some(h)=self.target{
                     match vision::capture(Some(h)){
-                        Ok(image)=>{let placement=crate::farming::placement_visible(&image);if placement{self.placement_frames=self.placement_frames.saturating_add(1);self.engage_armed=false;if self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.ready_sent=true;self.farm_notice=match self.input.ready_combat(h){Ok(())=>"F1 transmis : attente du combat".into(),Err(e)=>e};}else{self.farm_notice="Placement : clavier non validé".into();self.input.open_keyboard_prompt();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
+                        Ok(image)=>{let placement=crate::farming::placement_visible(&image);if placement{self.placement_frames=self.placement_frames.saturating_add(1);if self.engage_armed&&self.combat_pending&&!self.ready_sent&&self.running()&&self.placement_frames>=2{if self.input.keyboard_ready(h){self.ready_sent=true;self.farm_notice=match self.input.ready_combat(h){Ok(())=>"F1 transmis : attente du combat".into(),Err(e)=>e};}else{self.farm_notice="Placement : clavier non validé".into();self.input.open_keyboard_prompt();}}}else{self.placement_frames=0;}let candidates=crate::farming::monster_boxes(&image);self.monster_count=Some(candidates.len());
                             if self.engage_armed&&!self.combat_pending&&!placement&&self.running()&&!self.input.emergency_pressed(){
-                                if let Some(g)=candidates.first(){self.engage_armed=false;self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.ready_sent=false;"Clic transmis : attente placement".into()},Err(e)=>e};}
+                                if let Some(g)=candidates.first(){self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.ready_sent=false;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
                             }
                         },Err(_)=>self.monster_count=None
                     }
