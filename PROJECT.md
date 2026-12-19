@@ -292,3 +292,15 @@ Indices masque, calibration et icônes corrigés. Quadrillage transparent 24 cas
 
 ## Correctif engagement et combat
 Réinitialisation à l'armement, priorité au HUD de tour, récupération d'un combat déjà commencé, délai de confirmation de 12 secondes avec désarmement si échec, calibration combat indépendante du verrou d'engagement. Compilation et validation Windows non effectuées.
+
+
+## Politique de développement et de validation
+
+- Identifier une référence stable avant toute évolution fonctionnelle.
+- Développer sur une branche dédiée, sans correctifs fonctionnels directs sur main.
+- Isoler les changements clavier, engagement, combat et overlay.
+- Remplacer progressivement les protocoles textuels positionnels par des structures typées.
+- Ajouter des tests de non-régression pour chaque défaut corrigé.
+- Exiger cargo fmt --check, cargo check, cargo clippy et cargo test dans une CI Windows avant fusion.
+- Distinguer compilation, tests automatisés et validation réelle dans le jeu. Ne jamais annoncer une validation non effectuée.
+- En cas de régression, privilégier le diagnostic reproductible ou le retour au dernier état validé plutôt que l'accumulation de correctifs.
