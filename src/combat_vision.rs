@@ -332,6 +332,12 @@ fn color_distance(a:Color32,b:Color32)->u8 {
     a.r().abs_diff(b.r()).max(a.g().abs_diff(b.g())).max(a.b().abs_diff(b.b()))
 }
 
+fn rgb_delta(before: Color32, after: Color32) -> [i16; 3] {
+    [i16::from(after.r()) - i16::from(before.r()),
+     i16::from(after.g()) - i16::from(before.g()),
+     i16::from(after.b()) - i16::from(before.b())]
+}
+
 fn olive_movement_transition(before: Color32, after: Color32) -> bool {
     // Live centers: (89,173,33) -> (89,100,128), and the same offsets
     // on the brighter tile. Compare paired pixels, not the absolute gradient.
@@ -413,9 +419,23 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
         (tile.height() - 1) as f32 / 2.0,
     );
     let center=center_color(before,tile);
+    let after_center = center_color(after, tile);
+    let center_delta = rgb_delta(center, after_center);
+    let grid_has_both_axes = grid_scales(after.size, tile).any(|scale| {
+        let mut axes = [false; 2];
+        for &neighbor in neighbors {
+            if grid_offset_matches(scale, tile, neighbor, (GRID_X, GRID_Y))
+                && color_distance(center, center_color(before, neighbor)) <= 14 {
+                let (nx, ny) = neighbor.center();
+                axes[usize::from((nx > cx) == (ny > cy))] = true;
+            }
+        }
+        axes.into_iter().all(|found| found)
+    });
     let (mut floor_pixels,mut inspected,mut core_misses,mut prior_blue,mut preview_misses)=(0,0,0,0,0);
     let (mut similar,mut irregular_core,mut preview_area,mut preview_core_misses)=(0,0,0,0);
     let (mut transition_pixels, mut transition_core_misses) = (0, 0);
+    let (mut coherent, mut coherent_core_misses) = (0, 0);
     for y in tile.top..=tile.bottom {
         for x in tile.left..=tile.right {
             let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
@@ -432,6 +452,16 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
                 let transition = olive_movement_transition(before.pixels[p], after.pixels[p]);
                 transition_pixels += usize::from(transition);
                 transition_core_misses += usize::from(radius <= FLOOR_CORE && !transition);
+                if grid_has_both_axes {
+                    let a = before.pixels[p];
+                    let b = after.pixels[p];
+                    let changed_like_center = resembles_summon_blue(b)
+                        && color_distance(a, b) >= 18
+                        && rgb_delta(a, b).into_iter().zip(center_delta)
+                            .all(|(local, reference)| (local - reference).abs() <= 24);
+                    coherent += usize::from(changed_like_center);
+                    coherent_core_misses += usize::from(radius <= FLOOR_CORE && !changed_like_center);
+                }
             }
             if radius <= TILE_INTERIOR {
                 preview_area+=1;
@@ -453,9 +483,12 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
     let like_floor=votes>=2 && irregular_core==0 && similar*100>=inspected*FLOOR_MIN_PERCENT;
     let transition_floor = neighbors.len() >= 2 && transition_core_misses == 0
         && transition_pixels * 100 >= inspected * FLOOR_MIN_PERCENT;
-    if prior_blue>0 || (!known_floor && !like_floor && !transition_floor) {
+    let patterned_floor = !floor(center) && center.g().saturating_sub(center.r()) <= 100
+        && grid_has_both_axes && coherent_core_misses == 0
+        && coherent * 100 >= inspected * FLOOR_MIN_PERCENT;
+    if prior_blue>0 || (!known_floor && !like_floor && !transition_floor && !patterned_floor) {
         let target = center_color(after, tile);
-        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} transition={transition_pixels}/{inspected} transition_core_misses={transition_core_misses} center_rgb={},{},{} after_rgb={},{},{}",center.r(),center.g(),center.b(),target.r(),target.g(),target.b()));
+        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} transition={transition_pixels}/{inspected} transition_core_misses={transition_core_misses} grid_axes={grid_has_both_axes} coherent={coherent}/{inspected} coherent_core_misses={coherent_core_misses} center_rgb={},{},{} after_rgb={},{},{}",center.r(),center.g(),center.b(),target.r(),target.g(),target.b()));
     }
     if preview_core_misses>0 || preview_misses*100>preview_area*4 {
         return Err(format!("after_not_blue misses={preview_misses}/{preview_area} core_misses={preview_core_misses}"));
@@ -736,6 +769,29 @@ pub(crate) mod tests {
         let mut isolated=before.clone();
         diamond(&mut isolated,(671,344),27,13,tinted);
         assert_eq!(summon_target(&before,&isolated),None);
+    }
+
+    #[test]
+    fn recognizes_grid_pattern_without_matching_the_initial_color() {
+        let blue = Color32::from_rgb(89, 100, 128);
+        let mut before = ColorImage::new([1280,720], Color32::BLACK);
+        for (i, p) in before.pixels.iter_mut().enumerate() {
+            let v = ((i % 1280) % 31).min(22) as u8;
+            *p = Color32::from_rgb(155 + v, 125 + v, 60 + v);
+        }
+        let mut after = before.clone();
+        for center in [(640,360),(609,344),(671,344)] {
+            diamond(&mut after, center, 27, 13, blue);
+        }
+        assert_eq!(summon_target(&before,&after),Some((640,360)));
+        assert_eq!(summon_target(&after,&after),None);
+        let mut line = before.clone();
+        for center in [(640,360),(609,344),(671,376)] {
+            diamond(&mut line, center, 27, 13, blue);
+        }
+        assert_eq!(summon_target(&before,&line),None);
+        paint(&mut before,(638,358,642,362),STONE);
+        assert_ne!(summon_target(&before,&after),Some((640,360)));
     }
 
     #[test]

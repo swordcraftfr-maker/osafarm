@@ -48,6 +48,8 @@ Les entrées de version ci-dessous sont historiques. La vérification du comport
 
 Sur le dégradé vert, le ciblage reconnaît aussi la transition vers le bleu en comparant les pixels correspondants. Le journal indique `transition` et `transition_core_misses` si la case est écartée.
 
+Sur un sol hors palette, le ciblage peut aussi s’appuyer sur deux voisins de grille sur des axes différents et sur un changement cohérent avec le centre du losange. Le journal indique alors les contrôles `grid_axes` et `coherent` en cas de rejet.
+
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
 
 ## Sessions
