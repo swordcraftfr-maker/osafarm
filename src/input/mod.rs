@@ -32,7 +32,7 @@ impl Diagnostic {
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
         if !yes {if self.keyboard_confirm.take().is_some(){self.keyboard_prompt=true;}else{self.cancel();} self.notice=None;return;}
         if let Some((h,w))=self.keyboard_confirm.take(){if target==Some(h){match close_inventory(h,w){Ok(())=>{self.keyboard_valid=Some((h,w));self.keyboard_prompt=false;self.notice=None;self.log.push("Clavier validé ; fermeture I envoyée".into());},Err(e)=>{self.log.push(e);self.keyboard_prompt=true;}}}return;}
-        if self.keyboard_prompt && self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if game_active(h){self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,Method::Post,false,self.x,self.y));}}}
+        if self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if game_active(h){self.keyboard_prompt=true;self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,Method::Post,false,self.x,self.y));}else{self.log.push("Activez le jeu avant le test I".into());}}}
     }
     pub fn notice(&self)->Option<String> {
         if self.keyboard_confirm.is_some() {return None;}
