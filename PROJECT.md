@@ -145,3 +145,6 @@ Ancrage heuristique du bandeau par couleur, transition supérieure, texte clair 
 
 ## Etat v0.8.0
 OCR externe Tesseract, régions proportionnelles et validation chromatique des icônes. Lecture asynchrone, inconnues conservées comme Option. HUD latéral. Pas de validation OCR réelle, ni de délai maximum du processus externe.
+
+## Etat v0.8.1
+Correction E0433 signalée sous Windows : import eframe::egui dans character_ocr.rs. Compilation à confirmer.
