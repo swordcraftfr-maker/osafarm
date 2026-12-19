@@ -17,6 +17,7 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
 ## Fiabilité des sessions (après 0.12.4)
+- Calibration guidée : le bouton de Raccourcis et celui de la surcouche partagent la même transition, avec arrêt de l’engagement ; le premier coin est matérialisé par un repère transparent. Le rectangle confirmé sert à l’aperçu et à la référence des sorts.
 - Priorité des invocations : permutation des 24 emplacements par session, remise à l’ordre numérique au changement de fenêtre. Un sort exclu, grisé ou déjà tenté n’est pas choisi, quel que soit son rang.
 - PRÊT : sur placement stable, un clic sur le bouton détecté peut remplacer le deuxième F1, ou servir lorsque le clavier n’est pas validé. La cadence de 750 ms et le plafond global de trois envois sont conservés. La grille seule conserve le chemin clavier.
 - Disponibilité des sorts : comparaison de l’intérieur des icônes calibrées à dimensions identiques ; une baisse concordante de saturation et de luminosité sur la majorité des pixels colorés est requise, sans assimiler un écran noir à du gris. Les sorts déjà essayés sont séparés des sorts grisés. Le passage anticipé nécessite deux observations ; sans référence, aucun sort n’est réputé grisé.

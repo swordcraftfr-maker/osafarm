@@ -384,6 +384,15 @@ impl Session {
 
     pub fn invocation_ui(&mut self,ui:&mut eframe::egui::Ui,shortcuts:&crate::shortcuts::Profile) {
         use eframe::egui;
+        ui.group(|ui|{
+            ui.strong("Calibration de la barre de sorts");
+            let status=if self.spell_calibrating {if self.spell_first.is_some(){"2/2 · coin inférieur droit"}else{"1/2 · coin supérieur gauche"}}
+                else if self.spell_rect.is_some(){"Barre calibrée · Ctrl affiche la grille en jeu"}else{"Barre non calibrée"};
+            ui.label(status);
+            ui.label("Dans le jeu, affiche deux rangées de 12 sorts en couleur. Ctrl + clic aux deux coins extérieurs de la barre.");
+            ui.small("La calibration désarme l’engagement automatique. Réactive-le après vérification.");
+            if ui.add_enabled(self.target.is_some(),egui::Button::new(if self.spell_calibrating {"Annuler"}else{"Calibrer la barre"})).clicked(){self.toggle_spell_calibration();}
+        });
         ui.heading("Ordre des invocations");
         ui.label("Coche les sorts à utiliser. Le rang 1 est essayé en premier.");
         let active:Vec<_>=self.invocation_order.iter().copied().enumerate().filter(|&(_,slot)|self.invocation_mask & (1<<slot)!=0).collect();
@@ -410,6 +419,15 @@ impl Session {
                 });
             }
         });
+    }
+
+    fn toggle_spell_calibration(&mut self) {
+        self.cancel_farm();
+        self.input.cancel();
+        self.spell_key_down=true;
+        self.spell_calibrating=!self.spell_calibrating;
+        self.spell_first=None;
+        self.farm_notice=if self.spell_calibrating {"1/2 · Ctrl + clic au coin supérieur gauche"}else{"Calibration annulée"}.into();
     }
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Analyse demandée".into();if !self.running()&&!self.selection_paused{self.start();}}
     fn cancel_farm(&mut self){self.reset_engagement_attempts();self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
@@ -450,7 +468,7 @@ impl Session {
         let mut command_for_decision=DecisionCommand::None;
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
-                overlay::Command::CalibrateSpells=>{self.cancel_farm();self.input.cancel();self.spell_key_down=true;self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : Ctrl + clic"}else{"Calibration annulée"}.into();},
+                 overlay::Command::CalibrateSpells=>self.toggle_spell_calibration(),
                 overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
                 overlay::Command::CombatAuto=>command_for_decision=DecisionCommand::ToggleEngagement,
                 overlay::Command::ConfirmEnd=>command_for_decision=DecisionCommand::ConfirmEnd,
@@ -521,7 +539,7 @@ impl Session {
                     }
                 } else {
                     self.spell_first=Some(p);
-                    self.farm_notice="Coin bas droit : Ctrl + clic".into();
+                    self.farm_notice="2/2 · Ctrl + clic au coin inférieur droit".into();
                 }
             }
         }
@@ -577,7 +595,7 @@ impl Session {
         }
         let notice=if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice};
         let hud=overlay::Hud{notice,block_reason:if self.spell_calibrating {None}else{reason_text.as_deref()},monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.in_combat,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel(),if self.panel_test && self.running() {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),if self.spell_calibrating{self.spell_first}else{self.input.marker()},self.input.keyboard_panel(),if self.panel_test && self.running() {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 
     fn diagnostic_active(&self) -> bool {

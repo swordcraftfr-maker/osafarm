@@ -266,14 +266,14 @@ mod platform {
                 let state_changed=self.visual.map(|v|v.0)!=Some(state);
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     let hovered=cursor_ok&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t;
-                    if (i>=43 && (grid.is_none() || !ctrl_down || calibrating)) || hide_for_interaction(i,keyboard,calibrating,ctrl_down,hovered) || (hud_hidden&&(15..=42).contains(&i)) || ((18..=42).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<260)) || (i==16 && !hud.combat_pending) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i>=43 && (grid.is_none() || !ctrl_down || calibrating)) || hide_for_interaction(i,keyboard,calibrating,ctrl_down,hovered) || (hud_hidden&&(15..=42).contains(&i)&&!(calibrating&&i==15)) || ((18..=42).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<260)) || (i==16 && !hud.combat_pending) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { let bar=self.bars[i]; SetWindowLongPtrW(bar,GWLP_USERDATA,0); ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
                     if self.bars[i].is_null() {
                         self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if !([5,9,10,16,17].contains(&i)||(18..=42).contains(&i)) {WS_EX_TRANSPARENT} else {0}, if !([5,9,10,16,17].contains(&i)||(18..=42).contains(&i)) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { complete=false; continue; }
-                        if i>=11 {let _=SetWindowDisplayAffinity(self.bars[i],0x11);}
+                        if i==7 || i>=11 {let _=SetWindowDisplayAffinity(self.bars[i],0x11);}
                         
                     }
                     let bar=self.bars[i];
