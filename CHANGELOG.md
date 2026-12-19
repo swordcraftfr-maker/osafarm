@@ -251,3 +251,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.10.4
 - Détection et diagnostic du bandeau complet avant OCR.
+
+## 0.10.5
+- Tableau des propositions XP et de leur validation dans les diagnostics et Farming.
