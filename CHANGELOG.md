@@ -167,3 +167,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.11
 - Filtre chromatique et fermeture morphologique du masque de détection.
+
+## 0.7.12
+- Détection prioritaire du bandeau indépendamment des menus adjacents.
