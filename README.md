@@ -170,3 +170,5 @@ Version 0.11.5 : détection expérimentale du résultat doré, Échap unique et 
 Version 0.11.6 : détection du ruban doré multi-échelle et diagnostic du verrou de combat ; reprise de la recherche même sans monstre immédiatement visible.
 
 Version 0.11.7 : HUD farming compact sans caractéristiques, confirmation manuelle de fin de combat avec désarmement, détection du résultat même hors verrou.
+
+Version 0.11.8 : détection du résultat limitée au combat verrouillé et diagnostic des conditions bloquant l’engagement.
