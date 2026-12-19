@@ -63,15 +63,48 @@ mod platform {
         if i==7 {for yy in 0..t {for xx in 0..w {let dx=xx-w/2;let dy=yy-t/2;let d=dx*dx+dy*dy;if (225..=324).contains(&d) || (dx.abs()<=1 && dy.abs()<=5) || (dy.abs()<=1 && dx.abs()<=5) {pixels[(yy*w+xx) as usize]=0xfff5be5a;}}}}
         if i>=8 {
             let (phase,active)=panel.unwrap_or((0,false));
+            let accent=if phase==3 || (phase==0 && !active){0xfff5be5a}else{0xff48d9b0};
+            let enabled=phase==2 || active;
+            let radius=if i==8 {16}else{9};
+            let bg=if i==8 {0xff111a26}else if i==9 && enabled {0xff205e50}else{0xff253344};
+            for yy in 0..t {for xx in 0..w {
+                let dx=(radius-xx).max(xx-(w-1-radius)).max(0);
+                let dy=(radius-yy).max(yy-(t-1-radius)).max(0);
+                let d=dx*dx+dy*dy;
+                pixels[(yy*w+xx) as usize]=if d>radius*radius {0}else if d>(radius-1)*(radius-1) || xx==0 || yy==0 || xx==w-1 || yy==t-1 {0xff34465a}else{bg};
+            }}
+            if i==8 {
+                for yy in 18..62 {for xx in 20..64 {
+                    let dx=xx-42;let dy=yy-40;
+                    if dx*dx+dy*dy<=21*21 {pixels[(yy*w+xx) as usize]=0xff263647;}
+                    if phase==3 {if dy.abs()<=9 && (3..=6).contains(&dx.abs()){pixels[(yy*w+xx) as usize]=accent;}}
+                    else if dx.abs()<=11 && dy.abs()<=7 && (dx.abs()>=10 || dy.abs()>=6 || (dy==0 && dx%4==0)){pixels[(yy*w+xx) as usize]=accent;}
+                }}
+                if phase!=3 {for xx in 20..w-20 {pixels[(78*w+xx) as usize]=0xff34465a;}}
+            }
             SetBkMode(dc,TRANSPARENT as i32);
-            SetTextColor(dc,0x00ffffff);
-            let lines:Vec<(&str,i32)>=match i {
-                8=>vec![(if phase==3 {"OSAFARM | En attente"}else{"OSAFARM | Validation du clavier"},14),(match phase {3=>"Activez le jeu pour reprendre",2=>"L'inventaire est-il ouvert ?",1=>"Test clavier en cours...",_=>if active {"Jeu actif - test disponible"}else{"En attente : activez le jeu"}},44)],
-                9=>vec![(if phase==2 {"Oui - valider"}else{"Tester le clavier"},10)],
-                _=>vec![(if phase==2 {"Non - reessayer"}else{"Continuer"},10)]
+            let draw=|line:&str,x:i32,y:i32,size:i32,weight:i32,color:u32| {
+                let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();
+                let font=CreateFontW(-size,0,0,0,weight,0,0,0,1,0,0,4,0,face.as_ptr());
+                let previous=if font.is_null(){std::ptr::null_mut()}else{SelectObject(dc,font)};
+                SetTextColor(dc,color);
+                let text:Vec<u16>=line.encode_utf16().collect();
+                TextOutW(dc,x,y,text.as_ptr(),text.len() as i32);
+                if !font.is_null(){SelectObject(dc,previous);DeleteObject(font);}
             };
-            for (line,y) in lines {let text:Vec<u16>=line.encode_utf16().collect();TextOutW(dc,12,y,text.as_ptr(),text.len() as i32);}
-            GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
+            if i==8 {
+                draw(if phase==3 {"OSAFARM  /  PAUSE AUTOMATIQUE"}else{"OSAFARM  /  CONFIGURATION"},80,17,12,600,0x00aeb3a4);
+                draw(if phase==3 {"En attente du jeu"}else{"Validation du clavier"},80,35,23,600,0x00f5f2ed);
+                if phase==3 {draw("Reprise automatique au retour du focus.",80,69,15,400,0x00c5b9aa);}
+                else {
+                    draw(match phase {2=>"L'inventaire s'est-il ouvert ?",1=>"Test clavier en cours...",_=>if active {"Jeu actif : test disponible"}else{"Fenêtre inactive : activez le jeu"}},20,91,16,600,if active {0x00b0d948}else{0x005abef5});
+                    draw(match phase {2=>"Confirmez uniquement si le test a réussi.",1=>"Envoi de la touche I",_=>"Vérifiez les commandes avant de continuer."},20,116,14,400,0x00c5b9aa);
+                }
+            }else{
+                draw(if i==9 {if phase==2 {"Oui, valider"}else{"Tester le clavier"}}else if phase==2 {"Non, réessayer"}else{"Continuer"},16,10,16,600,if i==9 && !enabled {0x009b9286}else{0x00f5f2ed});
+            }
+            GdiFlush();
+            for yy in 0..t {for xx in 0..w {let dx=(radius-xx).max(xx-(w-1-radius)).max(0);let dy=(radius-yy).max(yy-(t-1-radius)).max(0);let p=&mut pixels[(yy*w+xx) as usize];if dx*dx+dy*dy>radius*radius {*p=0;}else{*p|=0xff000000;}}}
         }
         let dest=POINT{x,y}; let src=POINT{x:0,y:0}; let size=SIZE{cx:w,cy:t};
         let blend=BLENDFUNCTION{BlendOp:0,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:1};
@@ -119,8 +152,9 @@ mod platform {
                 let mut point=POINT{x:0,y:0};
                 let marker_ok=if let Some((x,y))=marker {point=POINT{x,y};ClientToScreen(h,&mut point)!=0} else {false};
                 let panel=keyboard.map(|p|(p,GetAncestor(GetForegroundWindow(),GA_ROOT)==h));
-                let cx=r.left+(w-400)/2;let cy=r.top+(t-150)/2;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,400,150),(cx+12,cy+96,180,36),(cx+208,cy+96,180,36)];
+                let ph=if matches!(keyboard,Some(3)){108}else if matches!(keyboard,Some(1)){154}else{206};
+                let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -139,7 +173,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if (i>=8 && (panel.is_none() || r.right-r.left<400 || r.bottom-r.top<150 || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i>=8 && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
