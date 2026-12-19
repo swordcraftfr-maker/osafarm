@@ -134,3 +134,5 @@ Version 0.9.3 : tiny-skia 0.11.4 pour les surfaces vectorielles du HUD ; texte G
 Version 0.9.4 : Combat auto démarre la session si nécessaire ; commande de diagnostic alternative dans Souris et entrées, état visible.
 
 Version 0.9.5 : réaffichage de la validation clavier tant que la demande farming reste active ; test I explicite.
+
+Version 0.9.6 : pression Z temporisée à 80 ms, attente visuelle 1,2 s et diagnostic explicite si aucun bandeau reconnu.
