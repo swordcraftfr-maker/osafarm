@@ -91,3 +91,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 ## 0.5.7
 - Arrière-plan strict et SendMessage par défaut.
 - Masquage des tests clavier non fonctionnels et des modes avec activation.
+
+## 0.5.8
+- Refonte de l'interface de test souris et journal.
