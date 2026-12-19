@@ -149,3 +149,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.5
 - Verrouillage des dimensions du contour et rejet des candidats de taille incohérente.
+
+## 0.7.6
+- Suppression du verrouillage permanent des dimensions ; limitation progressive des agrandissements brusques.
