@@ -53,3 +53,6 @@ Ciblage au curseur, raccourci armé à usage unique et cercle transparent pendan
 
 ## Etat v0.5.3
 Routage vers HWND sous le point à l'émission, vérification du focus, SendInput autorisé hors VM avec consentement et restauration conditionnelle. Validation Windows en attente.
+
+## Etat v0.5.4
+Trois modes de diagnostic des entrées. Activation via SetForegroundWindow sans contournement des restrictions Windows. Validation Windows en attente.
