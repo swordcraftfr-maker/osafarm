@@ -41,3 +41,6 @@ Bouton contextuel unique sur overlay, arret complet dans interface principale. C
 
 ## Etat v0.4.6
 Masquage du bandeau au survol, neutralise par maintien de Ctrl. Indication sous le chronometre. Compilation non verifiee.
+
+## Etat v0.5.0
+Diagnostic manuel par session dans src/input/mod.rs. Pas de souris indépendante native, pas de répétition automatique. Compilation et tests Windows à confirmer.
