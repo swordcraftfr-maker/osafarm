@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.6
+
+- Surcouche compacte à deux lignes. Maintenir Ctrl pour les commandes, les icônes et la calibration.
+- Ajout du mode souris physique pour les clics de combat en VM, sur choix explicite. Les messages Windows restent le mode initial.
+- Contrôle de la grille après ciblage et désarmement si le clic est refusé ou la case reste visible. Réarmement en combat depuis une session en pause.
+- Six tests supplémentaires couvrent la surcouche, le choix du mode, les clics refusés, la pause et la vérification visuelle.
+
 ## 0.12.5
 
 - Combat : état de session, configuration et diagnostic comparatif du terrain et de la grille sans clic, avec indication de la cible simulée.

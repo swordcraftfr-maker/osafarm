@@ -326,7 +326,7 @@ fn emergency()->bool {unsafe {windows_sys::Win32::UI::Input::KeyboardAndMouse::G
 #[cfg(not(windows))]
 fn emergency()->bool {false}
 #[cfg(windows)]
-fn execute(target:isize,method:Method,action:Action,x:i32,y:i32,background:bool)->Result<String,String> {
+fn execute(target:isize,method:Method,action:Action,x:i32,y:i32,background:bool,frame:Option<[usize;2]>)->Result<String,String> {
     use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ClientToScreen,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
     unsafe {
         let h=target as HWND;
@@ -342,19 +342,37 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32,background:bool)
         let len=GetClassNameW(recipient,class.as_mut_ptr(),256).max(0) as usize;
         let detail=format!("HWND principal={:#x}, destinataire={:#x}, classe={}, actif={}",h as usize,recipient as usize,String::from_utf16_lossy(&class[..len]),GetForegroundWindow()==h);
         if method==Method::Physical {
-            let mut original:POINT=std::mem::zeroed();
-            if GetCursorPos(&mut original)==0 {return Err("Position initiale inconnue".into());}
+            let expected = frame.ok_or("Capture de combat absente")?;
+            if [r.right as usize, r.bottom as usize] != expected {
+                return Err("Dimensions du jeu modifiées".into());
+            }
+            if combat_mouse_busy() {
+                return Err("Souris ou modificateur déjà enfoncé".into());
+            }
             if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h {return Err("Fenêtre cible non active ou point masqué".into());}
             if SetCursorPos(p.x,p.y)==0 {return Err("Déplacement refusé".into());}
-            if GetForegroundWindow()!=h || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || emergency(){let _=SetCursorPos(original.x,original.y);return Err("Cible modifiée".into());}
+            let mut actual: POINT = std::mem::zeroed();
+            let mut mapped = POINT { x, y };
+            if GetCursorPos(&mut actual) == 0 || actual.x != p.x || actual.y != p.y {
+                return Err("Curseur déplacé ou limité".into());
+            }
+            if GetForegroundWindow() != h || WindowFromPoint(actual) != recipient
+                || GetClientRect(h, &mut r) == 0 || [r.right as usize,r.bottom as usize] != expected
+                || ClientToScreen(h, &mut mapped) == 0 || mapped.x != p.x || mapped.y != p.y || emergency() || combat_mouse_busy()
+            {
+                return Err("Cible modifiée ou F8".into());
+            }
             let (down,up)=if action==Action::Right {(MOUSEEVENTF_RIGHTDOWN,MOUSEEVENTF_RIGHTUP)}else{(MOUSEEVENTF_LEFTDOWN,MOUSEEVENTF_LEFTUP)};
             let mut events:Vec<INPUT>=Vec::new();
             for _ in 0..if action==Action::Double {2}else{1} {
                 for flags in [down,up] {let mut event:INPUT=std::mem::zeroed();event.r#type=INPUT_MOUSE;event.Anonymous.mi.dwFlags=flags;events.push(event);}
             }
             let n=SendInput(events.len() as u32,events.as_ptr(),std::mem::size_of::<INPUT>() as i32);
-            let mut current:POINT=std::mem::zeroed();
-            if GetCursorPos(&mut current)!=0 && current.x==p.x && current.y==p.y {let _=SetCursorPos(original.x,original.y);}
+            // Unity can sample the cursor on its next frame. Leave it at the
+            // selected cell in the dedicated VM instead of warping it back.
+            if n == 1 {
+                let _ = SendInput(1, &events[1], std::mem::size_of::<INPUT>() as i32);
+            }
             if n!=events.len() as u32 {return Err(format!("SendInput : {n}/{} événements acceptés",events.len()));}
             return Ok(format!("SendInput : {n}/{} événements acceptés ; {detail}",events.len()));
         }
@@ -375,16 +393,16 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32,background:bool)
     }
 }
 #[cfg(not(windows))]
-fn execute(_:isize,_:Method,_:Action,_:i32,_:i32,_:bool)->Result<String,String>{Err("Windows requis".into())}
+fn execute(_:isize,_:Method,_:Action,_:i32,_:i32,_:bool,_:Option<[usize;2]>)->Result<String,String>{Err("Windows requis".into())}
 
 #[cfg(windows)]
 fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,mode:Mode)->Result<String,String>{
     let _=mode;
     if m==Method::Physical {return Err("SendInput incompatible avec arrière-plan strict".into());}
-    execute(h,m,a,x,y,true)
+    execute(h,m,a,x,y,true,None)
 }
 #[cfg(not(windows))]
-fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,_:Mode)->Result<String,String>{execute(h,m,a,x,y,false)}
+fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,_:Mode)->Result<String,String>{execute(h,m,a,x,y,false,None)}
 
 #[cfg(windows)]
 fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<(String,isize),String>{
@@ -644,6 +662,22 @@ fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
 #[cfg(not(windows))]
 fn character_key(_:isize,_:isize,_:usize)->Result<(),String>{Err("Windows requis".into())}
 
+
+#[cfg(windows)]
+pub fn combat_mouse_busy() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+    [VK_LBUTTON, VK_RBUTTON, VK_CONTROL, VK_SHIFT, VK_MENU]
+        .iter()
+        .any(|&vk| unsafe { GetAsyncKeyState(vk as i32) < 0 })
+}
+#[cfg(not(windows))]
+pub fn combat_mouse_busy() -> bool {
+    false
+}
+
+pub fn combat_mouse(h: isize, x: i32, y: i32, frame: [usize; 2]) -> Result<(), String> {
+    execute(h, Method::Physical, Action::Left, x, y, false, Some(frame)).map(|_| ())
+}
 
 pub fn click_monster(h:isize,x:i32,y:i32)->Result<String,String>{execute_mode(h,Method::Post,Action::Left,x,y,Mode::Background)}
 

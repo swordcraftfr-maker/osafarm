@@ -4,6 +4,13 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.12.6 — surcouche et clics
+
+- Bandeau de 312 × 56 pixels avec commandes complémentaires sous Ctrl. La calibration garde son indication. Le cache de rendu suit aussi la transition en combat.
+- Choix par fenêtre entre PostMessage et SendInput pour les clics de combat. Aucune bascule implicite. Vérifications de la fenêtre active, du destinataire, des dimensions client, des coordonnées et de la position réelle avant envoi physique. Le curseur reste sur la cible. L’engagement hors combat utilise toujours PostMessage.
+- Contrôle différé de la case ciblée avec une tolérance de quatre pixels par axe. Le maintien de la case ou un changement de dimensions désarme. Le changement de la grille ne prouve ni la consommation de PA ni l’apparition d’une invocation.
+- Sous Linux, 79 tests réussis et vérification croisée Windows x64 GNU. Clippy signale des avertissements et le formatage global reste à reprendre. À vérifier en VM Windows avec le jeu au premier plan, notamment la lisibilité à différents DPI et la réaction aux événements de souris.
+
 ## Version 0.12.5 — ciblage et diagnostic
 
 - La page Combat affiche la phase, l’engagement et le nombre de sorts cochés. Le diagnostic avant/après consomme sa référence après comparaison. Une image seule ne permet pas de confirmer une cible.

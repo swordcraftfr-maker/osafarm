@@ -1,9 +1,20 @@
-# OsaFarm 0.12.5
+# OsaFarm 0.12.6
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
 ## Installation
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
+
+## Clics de combat et surcouche
+
+Le bandeau affiche l’état, le temps et le message courant. Maintiens **Ctrl** pour accéder aux commandes, à la calibration et aux sorts. Relâche Ctrl après avoir armé. Au survol sans Ctrl, le bandeau s’efface pour laisser passer la souris.
+
+Dans **Combat → Clics de combat**, choisis une méthode avec la fenêtre du jeu sélectionnée et l’engagement désarmé.
+
+- **Messages Windows** reste le choix initial. Le jeu peut ignorer les messages même si Windows les accepte.
+- **Souris physique · VM** utilise SendInput pour le ciblage, PRÊT et la fin de tour lorsqu’un clic est demandé. Utilise une VM dédiée et garde le jeu au premier plan. La souris de cette session se déplace et reste sur la cible. F8 désarme. Le choix est réinitialisé au changement de fenêtre cible. Les touches et l’engagement des monstres conservent leur méthode habituelle.
+
+Après un clic d’invocation, la première grille exploitable à partir de 1,5 s est contrôlée si le tour est encore actif ou si la grille est visible. Si la même case reste détectée, l’engagement est désarmé. Vérifie le sort en jeu avant de réarmer. Le journal distingue `INVOCATION TARGET` (méthode et retour Windows), `INVOCATION UNCONFIRMED` (case encore visible ou redimensionnement) et `INVOCATION PREVIEW_CHANGED` (grille modifiée, effet inconnu).
 
 ## Tester une zone dans Combat
 
@@ -14,10 +25,10 @@ Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.12.5)
+## État actuel (0.12.6)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
-Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
+Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
 
 Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie demande une victoire confirmée ou quatre captures successives sans ces signaux, hors chargement et écran de résultat. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures de la même phase (cadence cible de 250 ms) autorisent F1 en placement ou un sort sur « FIN DE TOUR » ; F1 est limité à trois tentatives espacées d’au moins 750 ms par combat. « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
 
