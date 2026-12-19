@@ -250,3 +250,6 @@ Détection chromatique multi-échelle expérimentale, sans OCR. Le verrou reste 
 
 ## Etat v0.11.7
 HUD recentré sur farming. Confirmation manuelle de fin disponible si le résultat est manqué ; réactivation explicite nécessaire. OCR personnage conservé dans les diagnostics. Reprise automatique non validée.
+
+## Etat v0.11.8
+Correction de la régression du détecteur de victoire hors combat. Diagnostics des gardes d’engagement. Validation Windows requise.
