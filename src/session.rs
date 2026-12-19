@@ -234,6 +234,10 @@ impl Session {
             }
         }
         if self.input.emergency_pressed(){self.cancel_farm();self.spell_calibrating=false;self.spell_first=None;}
+        if inactive || !selected || !self.running() || self.input.emergency_pressed() {
+            self.turn_visual_frames = 0;
+            self.turn_visual_active = false;
+        }
         let down=crate::input::calibration_click();
         if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if a.0>=0&&a.1>=0&&p.0>=0&&p.1>=0&&right<=w&&bottom<=t&&right.saturating_sub(x)>=120&&bottom.saturating_sub(y)>=20 {self.spell_rect=Some((x,y,right,bottom));self.spell_icons=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
         self.spell_key_down=down;
@@ -299,7 +303,7 @@ impl Session {
                                 self.farm_notice=format!("Recherche : {} candidats",candidates.len());if let Some(g)=candidates.first(){self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.ready_sent=false;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
                             }
                         }
-                        },Err(e)=>{self.map_loading=true;self.map_stable=0;self.result_clear=0;self.victory_ocr=None;self.monster_count=None;self.farm_notice=format!("Capture : {e}");}
+                        },Err(e)=>{self.turn_visual_frames=0;self.turn_visual_active=false;self.map_loading=true;self.map_stable=0;self.result_clear=0;self.victory_ocr=None;self.monster_count=None;self.farm_notice=format!("Capture : {e}");}
                     }
                 }
             }
