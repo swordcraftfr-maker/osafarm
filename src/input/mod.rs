@@ -23,8 +23,9 @@ impl Default for Diagnostic {
     fn default()->Self { Self {keyboard_confirm:None,keyboard_valid:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
-    pub fn cancel(&mut self) { self.keyboard_confirm=None; self.armed=false; if self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn cancel(&mut self) { let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn notice(&self)->Option<String> {
+        if self.keyboard_confirm.is_some() {return Some("ATTENTE : inventaire ouvert ? OK dans OsaFarm".into());}
         if let Some((at,_,_,_,_,_))=self.key_pending {return Some(format!("TEST CLAVIER I dans {} s | F8",at.saturating_duration_since(Instant::now()).as_secs()+1));}
         if let Some((at,_,m,_,x,y,_))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
         self.notice.as_ref().filter(|(at,_)|*at>Instant::now()).map(|(_,s)|s.clone())
@@ -143,12 +144,13 @@ impl Diagnostic {
                     ui.horizontal_wrapped(|ui|{
                         if ui.button("OK — fermer et valider").clicked(){
                             self.keyboard_confirm=None;
+                            self.notice=None;
                             match close_inventory(h,w) {
                                 Ok(())=>{self.keyboard_valid=Some((h,w));self.log.push("Clavier validé par utilisateur ; fermeture I envoyée, réaction à vérifier".into());},
                                 Err(e)=>{self.keyboard_valid=None;self.log.push(e);}
                             }
                         }
-                        if ui.button("Non").clicked(){self.keyboard_confirm=None;self.keyboard_valid=None;self.log.push("Clavier : test non validé".into());}
+                        if ui.button("Non").clicked(){self.notice=None;self.keyboard_confirm=None;self.keyboard_valid=None;self.log.push("Clavier : test non validé".into());}
                     });
                 }
                 ui.horizontal_wrapped(|ui|{
