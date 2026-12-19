@@ -61,6 +61,8 @@ pub struct Character {
     pub mp: Option<u32>,
 }
 pub struct Session {
+    elapsed: Duration,
+    started: Option<Instant>,
     pub id: u64,
     pub target: Option<isize>,
     pub character: Character,
@@ -73,7 +75,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -85,12 +87,12 @@ impl Session {
         }
     }
     pub fn start(&mut self) {
-        if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h)); self.status="Observation".into(); } }
+        if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
-    pub fn pause(&mut self) { self.worker=None; self.fps=0.0; self.status="En pause".into(); }
-    pub fn stop(&mut self) { self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn pause(&mut self) { if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
+    pub fn stop(&mut self) { self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn tick(&mut self, selected:bool) {
-        self.outline.update(if selected {self.target} else {None});
+
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
                 overlay::Command::Start=>self.start(),
@@ -98,6 +100,9 @@ impl Session {
                 overlay::Command::Stop=>self.stop(),
             }}
         }
+        let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
+        let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
+        self.outline.update(if selected {self.target} else {None},state,seconds);
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
                 if let Some(s)=slot.take() { self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
