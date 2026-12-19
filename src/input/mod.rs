@@ -8,6 +8,7 @@ enum Action { Left, Right, Double }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode { Background }
 pub struct Diagnostic {
+    keyboard_prompt:bool,
     keyboard_confirm:Option<(isize,isize)>,
     keyboard_valid:Option<(isize,isize)>,
     uia_name:String,
@@ -20,12 +21,19 @@ pub struct Diagnostic {
     armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {keyboard_confirm:None,keyboard_valid:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
+    fn default()->Self { Self {keyboard_prompt:false,keyboard_confirm:None,keyboard_valid:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
-    pub fn cancel(&mut self) { let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn open_keyboard_prompt(&mut self){if self.keyboard_valid.is_none(){self.keyboard_prompt=true;}}
+    pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
+    pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
+        if !yes {if self.keyboard_confirm.take().is_some(){self.keyboard_prompt=true;}else{self.cancel();} self.notice=None;return;}
+        if let Some((h,w))=self.keyboard_confirm.take(){if target==Some(h){match close_inventory(h,w){Ok(())=>{self.keyboard_valid=Some((h,w));self.keyboard_prompt=false;self.notice=None;self.log.push("Clavier validé ; fermeture I envoyée".into());},Err(e)=>{self.log.push(e);self.keyboard_prompt=true;}}}return;}
+        if self.keyboard_prompt && self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if game_active(h){self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,Method::Post,false,self.x,self.y));}}}
+    }
     pub fn notice(&self)->Option<String> {
-        if self.keyboard_confirm.is_some() {return Some("ATTENTE : inventaire ouvert ? OK dans OsaFarm".into());}
+        if self.keyboard_confirm.is_some() {return None;}
         if let Some((at,_,_,_,_,_))=self.key_pending {return Some(format!("TEST CLAVIER I dans {} s | F8",at.saturating_duration_since(Instant::now()).as_secs()+1));}
         if let Some((at,_,m,_,x,y,_))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
         self.notice.as_ref().filter(|(at,_)|*at>Instant::now()).map(|(_,s)|s.clone())
@@ -144,13 +152,14 @@ impl Diagnostic {
                     ui.horizontal_wrapped(|ui|{
                         if ui.button("OK — fermer et valider").clicked(){
                             self.keyboard_confirm=None;
+                            self.keyboard_prompt=false;
                             self.notice=None;
                             match close_inventory(h,w) {
                                 Ok(())=>{self.keyboard_valid=Some((h,w));self.log.push("Clavier validé par utilisateur ; fermeture I envoyée, réaction à vérifier".into());},
                                 Err(e)=>{self.keyboard_valid=None;self.log.push(e);}
                             }
                         }
-                        if ui.button("Non").clicked(){self.notice=None;self.keyboard_confirm=None;self.keyboard_valid=None;self.log.push("Clavier : test non validé".into());}
+                        if ui.button("Non").clicked(){self.keyboard_prompt=false;self.notice=None;self.keyboard_confirm=None;self.keyboard_valid=None;self.log.push("Clavier : test non validé".into());}
                     });
                 }
                 ui.horizontal_wrapped(|ui|{
@@ -158,6 +167,7 @@ impl Diagnostic {
                         if ui.add_enabled(enabled && self.key_pending.is_none(),egui::Button::new(label)).clicked(){
                             self.armed=false;
                             self.keyboard_valid=None;
+                            self.keyboard_prompt=m==Method::Post && !character;
                             if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}
                         }
                     }
@@ -406,3 +416,8 @@ fn close_inventory(h:isize,w:isize)->Result<(),String>{
 }
 #[cfg(not(windows))]
 fn close_inventory(_:isize,_:isize)->Result<(),String>{Err("Windows requis".into())}
+
+#[cfg(windows)]
+fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAndMessaging::*;GetAncestor(GetForegroundWindow(),GA_ROOT)==h as _}}
+#[cfg(not(windows))]
+fn game_active(_:isize)->bool{false}
