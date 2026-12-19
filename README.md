@@ -160,3 +160,5 @@ Version 0.11.0 : détection directe expérimentale des monstres noirs, rectangle
 Version 0.11.1 : compteur permanent dans le bandeau et interrupteur d’engagement à clic unique, désarmé après émission.
 
 Version 0.11.2 : reconnaissance expérimentale du placement par couleurs des cases et bouton vert, F1 unique après engagement OsaFarm et deux observations.
+
+Version 0.11.3 : autorisation d’engagement persistante pendant le combat ; OFF suspend les actions. Reprise après combat en attente d’un détecteur de fin fiable.
