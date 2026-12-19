@@ -236,3 +236,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.9.9
 - Capture plus rapide et diagnostic OCR des niveaux et XP.
+
+## 0.10.0
+- OCR numérique normalisé et diagnostic graphique des groupes.
