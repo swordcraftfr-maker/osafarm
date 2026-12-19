@@ -208,3 +208,6 @@ Pression Z maintenue pendant la capture, relâchement sur annulation et perte de
 
 ## Etat v0.9.9
 Temporisation 350 ms ; diagnostic OCR brut des candidats. Seuil XP expérimental 105.
+
+## Etat v0.10.0
+Diagnostic conservé après expiration des rectangles. Découpes proportionnelles expérimentales et accord de deux lectures numériques requis. Validation Windows requise.
