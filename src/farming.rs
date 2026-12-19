@@ -2,7 +2,7 @@ use eframe::egui;
 #[derive(Debug)]
 pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
 fn dark(c:egui::Color32)->bool {c.r()<55&&c.g()<55&&c.b()<85&&c.b()>c.r().saturating_add(5)}
-pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
+fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize)>{
  let (w,h)=(image.size[0],image.size[1]);
  let mut candidates=Vec::new();
  for y in (8..h.saturating_sub(50)).step_by(2){
@@ -20,8 +20,15 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
   }
   if candidates.len()>=40{break;}
  }
+ candidates
+}
+pub fn manual_boxes(image:&egui::ColorImage)->Vec<Group>{
+ candidates(image).into_iter().map(|(x,y,w)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:((w as f64*0.20).round()+(w as f64*0.185).round()) as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
+}
+pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
+ let [w,h]=image.size;
  let mut groups=Vec::new();
- for (x,y,width) in candidates {
+ for (x,y,width) in candidates(image) {
   let line=(width as f64*0.20).round() as usize;
   let xp_height=(width as f64*0.185).round() as usize;
   if y+2*line>=h{continue;}
