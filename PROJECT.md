@@ -17,6 +17,7 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
 ## Fiabilité des sessions (après 0.12.4)
+- Placement : F1 reste borné à trois tentatives. Le suivi d'envoi ne se termine que sur un tour actif stable ou à la réinitialisation du combat ; un placement toujours visible après le plafond est signalé séparément et une seule fois.
 - Analyse des groupes : la décision d'envoyer Z repose sur la dernière observation explicite d'une carte hors combat ; une capture réussie n'est pas à elle seule une preuve. Sur une perte de cette preuve pendant le maintien, la demande est annulée sans relance.
 - Engagement : suivi du candidat selon une distance maximale de 2 % par axe entre observations de même taille. Capture indisponible ou phase ambiguë : la continuité du candidat est perdue. Deux envois maximum par cycle, dont un seul sur un autre groupe après 4 s sans confirmation ; la transition de combat remet le cycle à zéro. Aucun accès réseau ou mémoire du client.
 

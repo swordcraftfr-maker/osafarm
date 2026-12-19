@@ -268,6 +268,7 @@ pub struct Session {
     action_ocr:ActionOcr,
     ready_attempts:u8,
     ready_retry_at:Option<Instant>,
+    ready_last_sent:Option<Instant>,
     invocation_mask:u32,
     invocation_attempted:u32,
     invocation_pending:Option<(Instant,usize,eframe::egui::ColorImage)>,
@@ -321,7 +322,7 @@ impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, invocation_no_target:None,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
-        engagement_seen:Vec::new(),engagement_tried:Vec::new(),
+        engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
@@ -609,6 +610,7 @@ impl Session {
         self.end_turn_sent=false;
         self.ready_attempts=0;
         self.ready_retry_at=None;
+        self.ready_last_sent=None;
         self.placement_frames=0;
         self.observe_action_button(false);
         self.invocation_attempted=0;
@@ -807,6 +809,12 @@ impl Session {
         let placement=label==Some(ActionLabel::Ready) || placement_zone;
         let stable_placement=self.observe_placement(placement);
         let stable_turn=self.observe_action_button(label==Some(ActionLabel::EndTurn) && !placement);
+        if stable_turn {
+            if let Some(at)=self.ready_last_sent.take() {
+                self.log_event(&format!("F1 PHASE_CHANGED attempt={} elapsed_ms={}",self.ready_attempts,at.elapsed().as_millis()));
+            }
+            self.ready_retry_at=None;
+        }
         if label.is_none() && !placement_zone {self.end_turn_sent=false;}
         self.farm_notice=if placement {"Combat : placement"}else if label.is_some(){"Combat : tour actif"}else{"Combat : aucun bouton actif, attente"}.into();
         if stable_turn && self.invocation_mask==0 {
@@ -818,6 +826,10 @@ impl Session {
         if placement {
             if self.ready_attempts>=3 {
                 self.farm_notice="Placement : F1 manuel requis après trois tentatives".into();
+                if stable_placement && self.ready_retry_at.is_some_and(|at|Instant::now()>=at) {
+                    self.ready_retry_at=None;
+                    self.log_event("F1 UNCONFIRMED placement_still_visible attempts=3");
+                }
                 return;
             }
             if !stable_placement || self.ready_retry_at.is_some_and(|at|Instant::now()<at) {return;}
@@ -827,7 +839,7 @@ impl Session {
                 let result=send(&self.input,h,CombatInput::Key("F1"));
                 self.log_event(&format!("ACTION F1 attempt={} result={result:?}",self.ready_attempts));
                 self.farm_notice=match self.record_send(result) {
-                    Ok(())=>{self.ready_sent=true;"F1 transmis : attente du combat".into()},
+                    Ok(())=>{self.ready_sent=true;self.ready_last_sent=Some(Instant::now());"F1 transmis : attente du combat".into()},
                     Err(_)=>"F1 non transmis".into(),
                 };
             } else {self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}
@@ -948,8 +960,10 @@ mod tests {
         assert_eq!(*sent.borrow(),["F1"]);
         tick(&mut s,DecisionCommand::None,before.clone());
         assert_eq!(*sent.borrow(),["F1"]);
+        assert!(s.ready_last_sent.is_some());
         tick(&mut s,DecisionCommand::None,before);
         assert_eq!(*sent.borrow(),["F1",shortcuts.spell_key(0)]);
+        assert!(s.ready_last_sent.is_none() && s.ready_retry_at.is_none());
         assert!(s.running() && s.in_combat && s.engage_armed && s.ready_sent);
         s.invocation_pending.as_mut().unwrap().0=Instant::now()-Duration::from_secs(1);
         tick(&mut s,DecisionCommand::None,after);

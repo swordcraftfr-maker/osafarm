@@ -18,6 +18,8 @@ L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z
 
 Sur la carte, l’engagement attend deux captures concordantes avant le premier clic. Si aucun combat n’est confirmé sous 4 s, il cherche un autre groupe stable, sans recliquer au même endroit. Un deuxième clic non confirmé, ou un envoi refusé par Windows, demande un réarmement manuel. Le journal distingue `ACTION CLICK`, `ENGAGEMENT CONFIRMED` et `ENGAGEMENT TIMEOUT`.
 
+Pour un F1 lent, comparez `ACTION F1` avec `F1 PHASE_CHANGED` (tour actif observé et délai depuis le dernier envoi accepté), ou cherchez `F1 UNCONFIRMED` (placement toujours visible après le dernier délai). Ces lignes distinguent un envoi Win32 d’un changement d’écran ; elles ne mesurent pas un temps de réponse garanti.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
