@@ -188,7 +188,7 @@ impl Session {
             }
         }
         if self.input.emergency_pressed(){self.cancel_farm();}
-        if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_groups.clear();self.farm_observed=None;}
+        if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
         let ready=self.target.is_some_and(|h|self.input.keyboard_ready(h));
         if self.farm_requested {
             if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
@@ -208,7 +208,7 @@ impl Session {
             if let Some(h)=self.target{let captured=if crate::input::game_active(h){vision::capture(Some(h))}else{Err("Jeu inactif".into())};self.input.release_groups(h);let(tx,rx)=std::sync::mpsc::channel();self.farm_job=Some(rx);std::thread::spawn(move||{let _=tx.send(captured.and_then(|image|crate::farming::scan(&image)));});}
         }
         if let Some(rx)=&self.farm_job{match rx.try_recv(){
-            Ok(result)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice=match result{Ok(groups)=>{let count=groups.iter().filter(|g|g.level>0&&g.xp>0).count();let msg=if count>0{format!("{count}/{} fiables | meilleur : {} XP",groups.len(),groups[0].xp)}else{format!("0/{} fiables : vérifiez Z",groups.len())};self.farm_groups=groups;self.farm_observed=Some(Instant::now());msg},Err(e)=>e};},
+            Ok(result)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice=match result{Ok(groups)=>{let count=groups.iter().filter(|g|g.level>0&&g.xp>0).count();let msg=if count>0{format!("{count}/{} fiables | meilleur : {} XP",groups.len(),groups[0].xp)}else{format!("0/{} fiables : diagnostic OCR",groups.len())};self.farm_groups=groups;self.farm_observed=Some(Instant::now());msg},Err(e)=>e};},
             Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice="Analyse interrompue".into();},_=>{}
         }}
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
@@ -221,7 +221,7 @@ impl Session {
         if let Some(rx)=&self.ocr_job {match rx.try_recv(){Ok(result)=>{self.ocr_job=None;self.ocr_requested=false;match result{Ok(r)=>{if let Some(name)=r.name{self.character.name=name;}self.character.stats=r.stats;self.ocr_status=if self.character.stats.iter().all(Option::is_some){"Caractéristiques lues (à vérifier)".into()}else{"Lecture partielle : déplacez le panneau puis actualisez".into()};},Err(e)=>self.ocr_status=e}},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.ocr_job=None;self.ocr_requested=false;self.ocr_status="OCR interrompu".into();},_=>{}}}else if self.ocr_requested && !inactive && self.ocr_since.elapsed()>Duration::from_secs(4){self.ocr_status="Déplacez la fenêtre Caractéristiques pour faciliter la détection".into();}
         let stats=format!("{}|VIT {}  FOR {}|INT {}  CHA {}|AGI {}  SAG {}",if self.character.name.is_empty(){"Personnage"}else{&self.character.name},self.character.stats[0].map_or("?".into(),|v|v.to_string()),self.character.stats[1].map_or("?".into(),|v|v.to_string()),self.character.stats[2].map_or("?".into(),|v|v.to_string()),self.character.stats[3].map_or("?".into(),|v|v.to_string()),self.character.stats[4].map_or("?".into(),|v|v.to_string()),self.character.stats[5].map_or("?".into(),|v|v.to_string()));
         let stats=format!("{stats}|{}|{}|{}",if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice},if ready{"Clavier disponible"}else{"Clavier non validé"},if self.farm_requested{1}else{0});
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref().or(if self.ocr_requested||!self.ocr_status.is_empty(){Some(self.ocr_status.as_str())}else{None}),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),&self.farm_groups);
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref().or(if self.ocr_requested||!self.ocr_status.is_empty(){Some(self.ocr_status.as_str())}else{None}),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
 #[cfg(test)]
