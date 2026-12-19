@@ -144,7 +144,7 @@ impl eframe::App for App {
             else if self.page==10 {s.input.ui(ui,s.target);}
             else {ui.label("Module non implémenté.");}
         });
-        if self.sessions.iter().any(|s|s.target.is_some()) {ctx.request_repaint_after(Duration::from_millis(100));}
+        if self.sessions.iter().any(|s|s.target.is_some()) {ctx.request_repaint_after(Duration::from_millis(if self.sessions.iter().any(|s|s.panel_test && s.running()){16}else{100}));}
     }
 }
 fn main() -> eframe::Result<()> {
