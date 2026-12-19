@@ -241,3 +241,6 @@ Switch indépendant du verrou de combat. Pas de réengagement tant que la fin du
 
 ## Etat v0.11.4
 Engagement conditionné au clavier validé. Dialogue masqué pendant placement et combat verrouillé. Fin de combat toujours non reconnue.
+
+## Etat v0.11.5
+Détection chromatique du résultat, deux observations avant Échap, trois observations sans résultat avant réengagement. Pas de reconnaissance textuelle VICTOIRE ; faux positifs possibles. Validation Windows requise.
