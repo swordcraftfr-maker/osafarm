@@ -421,3 +421,21 @@ fn close_inventory(_:isize,_:isize)->Result<(),String>{Err("Windows requis".into
 pub fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAndMessaging::*;GetAncestor(GetForegroundWindow(),GA_ROOT)==h as _}}
 #[cfg(not(windows))]
 pub fn game_active(_:isize)->bool{false}
+
+impl Diagnostic {
+ pub fn open_character(&self,h:isize)->Result<(),String>{
+  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez d'abord le clavier avec I")?;
+  character_key(h,w)
+ }
+}
+#[cfg(windows)]
+fn character_key(h:isize,w:isize)->Result<(),String>{
+ use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
+ if !game_active(h)||!keyboard_recipient_valid(h,w)||emergency(){return Err("Jeu inactif ou clavier invalide".into());}
+ unsafe {let vk=0x43usize;let down=(1u32|(MapVirtualKeyW(vk as u32,0)<<16)) as LPARAM;let up=((down as u32)|0xc0000000) as i32 as LPARAM;
+ if PostMessageW(w as _,WM_KEYDOWN,vk,down)==0{return Err("Envoi C impossible".into());}
+ if PostMessageW(w as _,WM_KEYUP,vk,up)==0{return Err("Relâchement C impossible".into());}}
+ Ok(())
+}
+#[cfg(not(windows))]
+fn character_key(_:isize,_:isize)->Result<(),String>{Err("Windows requis".into())}
