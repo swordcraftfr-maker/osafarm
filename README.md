@@ -72,3 +72,5 @@ Version 0.6.8 : surveillance continue du focus de la session sélectionnée, pau
 Version 0.6.9 : panneaux centraux arrondis, Segoe UI, icônes et carte de pause compacte. Rendu Windows à confirmer.
 
 Version 0.7.0 : détection expérimentale du panneau Caractéristiques par couleurs et géométrie, contour turquoise en coordonnées client pendant observation. Ouvrir C manuellement. OCR non implémenté.
+
+Version 0.7.1 : test dédié Vision/OCR, ouverture C après activation du jeu et validation clavier, contour expérimental avec proportions de référence. Compilation à confirmer.
