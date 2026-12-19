@@ -109,32 +109,6 @@ pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
  out.sort_by_key(|g|{let dx=g.x as i64-w as i64/2;let dy=g.y as i64+g.height as i64/2-h as i64/2;dx*dx+dy*dy});out.truncate(20);out
 }
 
-pub fn placement_visible(image:&egui::ColorImage)->bool{
-  let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return false;}
- let(mut blue,mut orange)=(0usize,0usize);
- for y in (h/12..h*82/100).step_by(4){for x in (0..w).step_by(4){
- let c=image.pixels[y*w+x];let(r,g,b)=(c.r() as i32,c.g() as i32,c.b() as i32);
- if b>145&&g>85&&b-r>85&&b-g>25{blue+=1;}
- if r>200&&g>65&&g<165&&b<85&&r-g>65{orange+=1;}
- }}
- if blue<45||orange<45{return false;}
- // Look for a wide, contiguous lime-green ready button in the lower HUD.
- for y in (h*85/100..h.saturating_sub(8)).step_by(2){
- let mut run=0usize;
- for x in w/3..w{
- let c=image.pixels[y*w+x];let(r,g,b)=(c.r() as i32,c.g() as i32,c.b() as i32);
- if g>115&&r>75&&g>=r&&g-b>85&&r-b>55{run+=1;}else{run=0;}
- if run>=w/25 && run>=35 {
- let mid=x-run/2;
- let c=image.pixels[(y+6)*w+mid];
- if c.g()>110&&c.g().saturating_sub(c.b())>70{return true;}
- }
- }
- }
- false
-}
-
-
 pub fn victory_visible(image:&egui::ColorImage)->bool{
   let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return false;}
  let gold=|c:egui::Color32|c.r()>175&&c.g()>105&&c.r().saturating_sub(c.b())>90&&c.g().saturating_sub(c.b())>55;
@@ -182,8 +156,7 @@ mod tests {
  fn malformed_capture_is_not_actionable() {
   let image=egui::ColorImage{size:[640,480],pixels:vec![]};
   assert!(loading_frame(&image));
-  assert!(!placement_visible(&image));
-  assert!(!crate::combat_vision::end_turn_visible(&image));
+  assert!(crate::combat_vision::action_button(&image).is_none());
   assert!(!victory_visible(&image));
   assert!(victory_text(&image).is_err());
   assert!(monster_boxes(&image).is_empty());

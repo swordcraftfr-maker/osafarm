@@ -2,8 +2,8 @@
 use eframe::egui::{Color32, ColorImage};
 
 const BUTTON_RGB: [(u8, u8); 3] = [(100, 221), (121, 237), (0, 68)];
-const BUTTON_WIDTH: (usize, usize) = (75, 360);
-const BUTTON_ASPECT: (f32, f32) = (3.0, 5.8);
+const BUTTON_HEIGHT: (f32, f32) = (0.04, 0.08);
+const BUTTON_ASPECT: (f32, f32) = (3.0, 5.0);
 const BUTTON_FILL: f32 = 0.55;
 const INK_MIN: u8 = 210;
 const LABEL_WIDTH: (f32, f32) = (0.47, 0.78);
@@ -177,15 +177,65 @@ fn has_end_turn_label(image: &ColorImage, button: Bounds) -> bool {
         && shared_ink as f32 >= expected_ink as f32 * LABEL_MIN_INK_RECALL
 }
 
-/// A timer bar, a similarly colored button and the HUD are not turn signals.
-pub fn end_turn_visible(image: &ColorImage) -> bool {
-    valid(image)
-        && components(image, |c| c.g() >= c.r() && matches_rgb(c, BUTTON_RGB)).any(|button| {
-            between(button.width(), BUTTON_WIDTH)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionLabel {
+    Ready,
+    EndTurn,
+}
+
+pub struct ActionButton(Bounds);
+
+/// Detect the shared button face without requiring a readable label.
+pub fn action_button(image: &ColorImage) -> Option<ActionButton> {
+    if !valid(image) {
+        return None;
+    }
+    components(image, |c| matches_rgb(c, BUTTON_RGB))
+        .filter(|button| {
+            between(button.height() as f32 / image.size[1] as f32, BUTTON_HEIGHT)
                 && between(button.aspect(), BUTTON_ASPECT)
                 && button.fill() >= BUTTON_FILL
-                && has_end_turn_label(image, button)
         })
+        .max_by_key(|button| button.area)
+        .map(ActionButton)
+}
+
+impl ActionButton {
+    pub fn matches_end_turn(&self, image: &ColorImage) -> bool {
+        has_end_turn_label(image, self.0)
+    }
+
+    pub fn label_mask(&self, image: &ColorImage) -> Vec<u8> {
+        let button = self.0;
+        let pad = button.height() / 8;
+        let width = button.width() + 2 * pad;
+        let height = button.height() + 2 * pad;
+        let mut data = format!("P5\n{width} {height}\n255\n").into_bytes();
+        let start = data.len();
+        data.resize(start + width * height, 255);
+        for y in 0..button.height() {
+            for x in 0..button.width() {
+                let c = image.pixels[(button.top + y) * image.size[0] + button.left + x];
+                if c.r().min(c.g()).min(c.b()) >= 175 {
+                    data[start + (y + pad) * width + x + pad] = 0;
+                }
+            }
+        }
+        data
+    }
+}
+
+fn parse_action_label(text: &str) -> Option<ActionLabel> {
+    let text: String = text.to_uppercase().chars().filter(|c| c.is_alphabetic()).collect();
+    match text.as_str() {
+        "PRÊT" | "PRET" => Some(ActionLabel::Ready),
+        "FINDETOUR" => Some(ActionLabel::EndTurn),
+        _ => None,
+    }
+}
+
+pub fn read_action_label(mask: &[u8]) -> Option<ActionLabel> {
+    crate::character_ocr::read(mask, false, "7").ok().and_then(|s| parse_action_label(&s))
 }
 
 fn blue(c: Color32) -> bool {
@@ -267,19 +317,20 @@ mod tests {
 
     #[test]
     fn recognizes_label_without_timer_and_rejects_color_only() {
-        let mut frame = ColorImage::new([240, 120], Color32::BLACK);
+        let mut frame = ColorImage::new([320, 720], Color32::BLACK);
         let (left, top) = (24, 42);
         let rect = (left, top, left + 176, top + 44);
         let lime = Color32::from_rgb(147, 171, 12);
+        assert!(action_button(&frame).is_none());
         for color in [
-            lime,
             Color32::from_rgb(72, 217, 176),
             Color32::from_rgb(245, 190, 90),
         ] {
             paint(&mut frame, rect, color);
-            assert!(!end_turn_visible(&frame));
+            assert!(action_button(&frame).is_none());
         }
         paint(&mut frame, rect, lime);
+        assert!(!action_button(&frame).unwrap().matches_end_turn(&frame));
         for (y, row) in LABEL.iter().enumerate() {
             for (x, byte) in row.bytes().enumerate() {
                 if byte == b'#' {
@@ -288,10 +339,32 @@ mod tests {
                 }
             }
         }
-        assert!(end_turn_visible(&frame));
-        assert!(end_turn_visible(&stretch(&frame, 2)));
+        assert!(action_button(&frame).unwrap().matches_end_turn(&frame));
+        let larger = stretch(&frame, 2);
+        assert!(action_button(&larger).unwrap().matches_end_turn(&larger));
         paint(&mut frame, (54, 57, 170, 71), Color32::WHITE);
-        assert!(!end_turn_visible(&frame));
+        assert!(!action_button(&frame).unwrap().matches_end_turn(&frame));
+    }
+
+    #[test]
+    fn action_button_filters_by_ratios_at_both_scales() {
+        let lime = Color32::from_rgb(221, 121, 68);
+        for (w, h, expected) in [(24, 8, true), (80, 16, true), (28, 7, false),
+            (68, 17, false), (23, 8, false), (81, 16, false)] {
+            let mut frame = ColorImage::new([160, 200], Color32::BLACK);
+            paint(&mut frame, (10, 100, 10 + w, 100 + h), lime);
+            assert_eq!(action_button(&frame).is_some(), expected);
+            assert_eq!(action_button(&stretch(&frame, 2)).is_some(), expected);
+        }
+    }
+
+    #[test]
+    fn parses_only_supported_action_labels() {
+        assert_eq!(parse_action_label(" Prêt\n"), Some(ActionLabel::Ready));
+        assert_eq!(parse_action_label("PRET"), Some(ActionLabel::Ready));
+        assert_eq!(parse_action_label("FIN DE TOUR"), Some(ActionLabel::EndTurn));
+        assert_eq!(parse_action_label("FIN DU COMBAT"), None);
+        assert_eq!(parse_action_label(""), None);
     }
 
     fn diamond(image: &mut ColorImage, (cx, cy): (i32, i32), rx: i32, c: Color32) {

@@ -3,6 +3,7 @@
 ## Non publié (sur 0.12.4)
 
 - Combat : bouton « FIN DE TOUR » prioritaire sur le placement et la sortie de combat. Invocation au centre d'un losange bleu confirmé par la grille et par le sol avant sélection ; aucun clic sur une case douteuse.
+- Combat : le bouton d’action visible bloque tout réengagement et clic de monstre, même sans libellé lisible ; seul « FIN DE TOUR » autorise une invocation.
 - Sessions : état cohérent entre tableau de bord et overlay ; pause manuelle sans redémarrage implicite, suspension des sessions non sélectionnées et nettoyage des données de l'ancienne cible. Relâchement de Z au destinataire initial en cas d'annulation ou de fermeture.
 - HUD : données typées, grille accessible sous Ctrl après calibration, confirmation de fin affichée seulement en combat et traitement des échecs de création/rendu Win32.
 - Capture : vérification de la sélection du bitmap, du focus et des dimensions. Diagnostic UIA : refus d'invoquer sur une recherche tronquée.
