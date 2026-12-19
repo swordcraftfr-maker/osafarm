@@ -100,3 +100,5 @@ Version 0.7.12 : recherche prioritaire du bandeau de titre et validation de la s
 Version 0.8.0 : OCR expérimental du nom et des six caractéristiques, HUD et actualisation. Installer Tesseract OCR avec eng.traineddata et ajouter tesseract.exe au PATH. Fermer C avant actualisation si le panneau n'est pas détecté. Validation Windows requise.
 
 Version 0.8.1 : correction de l'import egui dans le module OCR (E0433). Recompilation Windows requise.
+
+Version 0.8.2 : HUD en cartes avec pictogrammes colorés, zones OCR élargies. Validation Windows requise.
