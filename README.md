@@ -1,4 +1,4 @@
-# OsaFarm 0.5.8
+# OsaFarm 0.5.9
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -48,3 +48,5 @@ Version 0.5.7 : arrière-plan strict seul dans le diagnostic, SendMessage par d�
 Version 0.5.8 : interface diagnostic en cartes, état cible, progression du délai, journal copiable et effaçable. Moteur de clic inchangé. Compilation à vérifier.
 
 Correctif v0.5.8 : compilation Windows réussie selon utilisateur ; type f32 explicite pour supprimer l'avertissement de compatibilité future. Recompilation à confirmer.
+
+Version 0.5.9 : tests clavier I restaurés et exploration UI Automation via Windows PowerShell, invocation explicite par nom unique, worker avec délai maximal 15 s. Aucun focus demandé. F8 ne peut annuler une invocation UIA déjà lancée. Compilation et tests à confirmer.
