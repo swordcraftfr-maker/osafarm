@@ -180,3 +180,5 @@ Version 0.11.10 : Échap interdit pendant placement et avant cinq secondes aprè
 Version 0.11.11 : attente du chargement noir et de quatre captures non noires avant reprise. Journal MAP_LOADING / MAP_STABLE.
 
 Version 0.11.12 : reprise alternative après écran noir observé en combat, carte stabilisée et trois observations avec monstres, sans placement ni indice visuel de résultat.
+
+Version 0.11.13 : délai minimal de cinq secondes après Échap transmis, reprise sans écran noir si résultat disparu et captures valides.
