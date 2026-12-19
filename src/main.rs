@@ -160,7 +160,7 @@ impl eframe::App for App {
                 ui.separator();
                 ui.heading("OCR des groupes");
                 if ui.button(if s.farm_manual{"Arrêter le test manuel"}else{"Tester les rectangles avec Z manuel"}).clicked(){s.toggle_farm_manual();}
-                ui.label("Détection continue quand le jeu est actif. Affichez les groupes avec Z : turquoise = niveau, bleu = XP.");
+                ui.label("Détection continue quand le jeu est actif. Affichez les groupes avec Z : turquoise = bandeau complet.");
                 if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}
                 ui.label(s.farm_status());
                 egui::ScrollArea::vertical().id_salt("farm_ocr_images").max_height(380.0).show(ui,|ui|{
