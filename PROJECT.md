@@ -268,3 +268,6 @@ Retour de carte alternatif sans OCR de victoire. Écran noir réel après F1 + d
 
 ## Etat v0.11.13
 Temporisation après Échap réussi au niveau API ; résultat encore détecté maintient le verrou. Aucun renvoi automatique. Validation Windows requise.
+
+## Etat v0.12.0
+Sélection des huit premiers emplacements d’invocation sur overlay. Masque en mémoire par session, désactivé par défaut. Calibration, reconnaissance du tour et exécution à développer. Compilation Windows non vérifiée.
