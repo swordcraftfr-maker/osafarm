@@ -152,3 +152,5 @@ Version 0.10.2 : test manuel Z dans Vision et OCR, rectangles des candidats sans
 Version 0.10.3 : diagnostic continu sans dépendance à la touche Z, filtre chromatique élargi, dimensions et erreurs de capture affichées.
 
 Version 0.10.4 : détection du bandeau entier par composantes chromatiques connexes, puis extraction des deux lignes pour OCR.
+
+Version 0.10.5 : tableau des XP proposées par les deux lectures OCR, y compris les candidats non confirmés.
