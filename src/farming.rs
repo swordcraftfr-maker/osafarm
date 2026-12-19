@@ -14,7 +14,7 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
    if width<85||width>320{continue;}
    let mid=left+width/2;
    if dark(image.pixels[(y-6)*w+mid])||!dark(image.pixels[(y+6)*w+mid]){continue;}
-   if candidates.iter().any(|&(a,b,_):(usize,usize,usize)|a.abs_diff(left)<15&&b.abs_diff(y)<15){continue;}
+   if candidates.iter().any(|&(a,b,_):&(usize,usize,usize)|a.abs_diff(left)<15&&b.abs_diff(y)<15){continue;}
    candidates.push((left,y,width));
    if candidates.len()>=40{break;}
   }
