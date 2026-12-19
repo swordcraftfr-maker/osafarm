@@ -88,3 +88,5 @@ Version 0.7.6 : suppression du verrouillage permanent, retour au suivi v0.7.4 av
 Version 0.7.7 : notation des candidats selon le ratio 0,584 et ajustement intérieur à proportions constantes. Validation Windows requise.
 
 Version 0.7.8 : période cible 16 ms en test vision, actualisation overlay après réception du dernier échantillon, seuil de déplacement 2 px. Fréquence réelle à mesurer sous Windows.
+
+Version 0.7.9 : priorité spatiale au candidat suivi, raffinement local par contraste des bordures, confirmation des grands sauts sur trois observations et maintien 800 ms. Validation Windows requise.
