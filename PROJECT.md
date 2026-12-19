@@ -199,3 +199,6 @@ Suppression du verrou de présentation unique du dialogue clavier pendant le far
 
 ## Etat v0.9.6
 Test de pression Z temporisée via PostMessage. Réaction effective du jeu non confirmée.
+
+## Etat v0.9.7
+Analyse visuelle uniquement ; résultats temporaires huit secondes, effacés à la perte de focus. Validation Windows requise.
