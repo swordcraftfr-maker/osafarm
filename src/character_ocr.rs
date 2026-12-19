@@ -1,7 +1,8 @@
 use eframe::egui;
 use crate::vision::PanelRect;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command,Stdio};
+use std::time::{Duration, Instant};
 
 #[derive(Clone,Default)]
 pub struct Reading {pub name:Option<String>,pub stats:[Option<u32>;6]}
@@ -37,6 +38,12 @@ pub fn prepare(image:&egui::ColorImage,p:PanelRect)->Job{
  Job{regions}
 }
 pub(crate) fn read(data:&[u8],digits:bool,psm:&str)->Result<String,String>{
+ read_until(data,digits,psm,Instant::now()+Duration::from_secs(5))
+}
+
+pub(crate) fn read_until(data:&[u8],digits:bool,psm:&str,deadline:Instant)->Result<String,String>{
+ let deadline=deadline.min(Instant::now()+Duration::from_secs(5));
+ if Instant::now()>=deadline{return Err("Délai OCR dépassé".into());}
  let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("ocr").join("5.5.0");
  let exe=std::fs::read_to_string(root.join("executable.txt")).ok().map(|p|std::path::PathBuf::from(p.trim())).unwrap_or_else(||root.join("tesseract.exe"));
  if !exe.is_file(){return Err("Runtime OCR absent : relancez Lancer.cmd".into());}
@@ -47,10 +54,34 @@ pub(crate) fn read(data:&[u8],digits:bool,psm:&str)->Result<String,String>{
  if digits{cmd.args(["-c","tessedit_char_whitelist=0123456789"]);}
  #[cfg(windows)] {use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);}
  let mut child=cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|format!("Tesseract indisponible : {e}"))?;
- if let Some(mut stdin)=child.stdin.take(){if let Err(e)=stdin.write_all(data){let _=child.kill();let _=child.wait();return Err(e.to_string());}}
- let out=child.wait_with_output().map_err(|e|e.to_string())?;
- if !out.status.success(){return Err("Échec Tesseract (vérifier eng.traineddata)".into());}
- Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+  let stdin=child.stdin.take();
+  let stdout=child.stdout.take();
+  let result=std::thread::scope(|scope| -> Result<String,String> {
+   // Drain stdout and feed stdin concurrently; neither pipe can block the deadline loop.
+   let writer=std::thread::Builder::new().spawn_scoped(scope,move||stdin.ok_or_else(||std::io::Error::other("stdin OCR indisponible"))?.write_all(data));
+   let reader=std::thread::Builder::new().spawn_scoped(scope,move|| {
+    let mut bytes=Vec::new();
+    stdout.ok_or_else(||std::io::Error::other("stdout OCR indisponible"))?.take(64*1024+1).read_to_end(&mut bytes)?;
+    Ok::<_,std::io::Error>(bytes)
+   });
+   let status=if writer.is_err()||reader.is_err(){Err("Impossible de démarrer les échanges OCR".into())}else{wait_until(&mut child,deadline)};
+   if status.is_err(){let _=child.kill();let _=child.wait();}
+   if !status?.success(){return Err("Échec Tesseract (vérifier eng.traineddata)".into());}
+   writer.map_err(|e|e.to_string())?.join().map_err(|_|"Écriture OCR interrompue")?.map_err(|e|e.to_string())?;
+   let bytes=reader.map_err(|e|e.to_string())?.join().map_err(|_|"Lecture OCR interrompue")?.map_err(|e|e.to_string())?;
+   if bytes.len()>64*1024{return Err("Sortie OCR trop longue".into());}
+   Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
+  });
+  result
+}
+
+fn wait_until(child:&mut std::process::Child,deadline:Instant)->Result<std::process::ExitStatus,String>{
+ loop{
+  if let Some(status)=child.try_wait().map_err(|e|e.to_string())?{return Ok(status);}
+  let left=deadline.saturating_duration_since(Instant::now());
+  if left.is_zero(){return Err("Délai OCR dépassé".into());}
+  std::thread::sleep(left.min(Duration::from_millis(20)));
+ }
 }
 // Conservative topology check on the normalized PGM glyph.
 fn loop_digit(data:&[u8])->Option<u32>{
@@ -97,17 +128,30 @@ mod tests{
   let mut out=format!("P5\n{w} {h}\n255\n").into_bytes();out.extend(p);out
  }
  #[test]fn loops(){assert_eq!(loop_digit(&glyph(true)),Some(8));assert_eq!(loop_digit(&glyph(false)),Some(0));}
+ #[test]fn rejects_extra_regions(){
+  let mut regions=vec![None;8];regions[7]=Some(glyph(false));
+  assert_eq!(run(Job{regions}).err().as_deref(),Some("Nombre de régions OCR invalide"));
+ }
+ #[cfg(unix)]
+ #[test]fn blocked_child_hits_deadline(){
+  let mut child=Command::new("sleep").arg("10").spawn().unwrap();
+  let result=wait_until(&mut child,Instant::now()+Duration::from_millis(30));
+  let _=child.kill();let _=child.wait();
+  assert_eq!(result.err().as_deref(),Some("Délai OCR dépassé"));
+ }
 }
 
 pub fn run(job:Job)->Result<Reading,String>{
- let mut result=Reading::default();
+  if job.regions.len()!=7{return Err("Nombre de régions OCR invalide".into());}
+  let deadline=Instant::now()+Duration::from_secs(20);
+  let mut result=Reading::default();
  for (i,region) in job.regions.into_iter().enumerate(){if let Some(data)=region{
- let value=read(&data,i!=0,"7")?;
+  let value=read_until(&data,i!=0,"7",deadline)?;
  if i==0{if !value.is_empty()&&value.len()<=40&&value.chars().all(|c|c.is_alphanumeric()||c=='-'||c==' '){result.name=Some(value);}}
  else{
  let primary=value.parse::<u32>().ok();
  result.stats[i-1]=if value.is_empty() || primary.is_none() || value.len()==1 {
-     let single=read(&data,true,"10")?;
+      let single=read_until(&data,true,"10",deadline)?;
      let fallback=if single.len()==1 {single.parse::<u32>().ok()}else{None};
      let shape=loop_digit(&data);
      match (primary,fallback,shape){

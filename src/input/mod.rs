@@ -11,6 +11,7 @@ pub struct Diagnostic {
     keyboard_prompt:bool,
     keyboard_confirm:Option<(isize,isize)>,
     keyboard_valid:Option<(isize,isize)>,
+    groups_held:Option<(isize,isize)>,
     uia_name:String,
     uia_job:Option<std::sync::mpsc::Receiver<String>>,
     key_pending:Option<(Instant,isize,Method,bool,i32,i32)>,
@@ -21,9 +22,15 @@ pub struct Diagnostic {
     armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {keyboard_prompt:false,keyboard_confirm:None,keyboard_valid:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
+    fn default()->Self { Self {keyboard_prompt:false,keyboard_confirm:None,keyboard_valid:None,groups_held:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
+    pub fn reset_target(&mut self, bound:bool) {
+        // Preserve an already-running UIA job so it still blocks another invocation.
+        self.cancel();
+        self.keyboard_valid=None;self.notice=None;self.x=0;self.y=0;
+        self.keyboard_prompt=bound;
+    }
     pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,w)|root==h&&keyboard_recipient_valid(h,w))}
     pub fn emergency_pressed(&self)->bool {emergency()}
@@ -368,6 +375,7 @@ $q=New-Object 'System.Collections.Generic.Queue[System.Windows.Automation.Automa
 $q.Enqueue($root)
 $matches=New-Object 'System.Collections.Generic.List[System.Windows.Automation.AutomationElement]'
 $n=0
+$truncated=$false
 while ($q.Count -gt 0 -and $n -lt 200) {
  $e=$q.Dequeue(); $n++
  $p=$null
@@ -375,12 +383,13 @@ while ($q.Count -gt 0 -and $n -lt 200) {
  $label=$e.Current.Name
  if ($can -and $e.Current.IsEnabled -and $label -eq $env:OSA_NAME) {$matches.Add($e)}
  if ($env:OSA_INVOKE -eq '0') { Write-Output ("{0} | {1} | Invoke={2}" -f $e.Current.ControlType.ProgrammaticName,$label,$can) }
- $child=$walker.GetFirstChild($e)
- while ($null -ne $child -and $q.Count -lt 200) {$q.Enqueue($child);$child=$walker.GetNextSibling($child)}
+  $child=$walker.GetFirstChild($e)
+  while ($null -ne $child -and ($n + $q.Count) -lt 200) {$q.Enqueue($child);$child=$walker.GetNextSibling($child)}
+  if ($null -ne $child) {$truncated=$true}
 }
 Write-Output ("UIA explored={0}, matches={1}, remaining={2}" -f $n,$matches.Count,$q.Count)
 if ($env:OSA_INVOKE -eq '1') {
- if ($matches.Count -ne 1 -or $q.Count -ne 0) {throw 'Exact unique match not established'}
+ if ($matches.Count -ne 1 -or $q.Count -ne 0 -or $truncated) {throw 'Exact unique match not established'}
  $pattern=$matches[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
  $pattern.Invoke()
  Write-Output 'Invoke returned; verify game reaction'
@@ -424,9 +433,14 @@ pub fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAn
 #[cfg(not(windows))]
 pub fn game_active(_:isize)->bool{false}
 
+#[cfg(windows)]
+pub fn window_exists(h:isize)->bool {unsafe {windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(h as _)!=0}}
+#[cfg(not(windows))]
+pub fn window_exists(_:isize)->bool {false}
+
 impl Diagnostic {
- pub fn show_groups(&self,h:isize)->Result<(),String>{let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;group_key(h,w,true)}
- pub fn release_groups(&self,h:isize){if let Some((_,w))=self.keyboard_valid.filter(|(root,_)|*root==h){let _=group_key(h,w,false);}}
+ pub fn show_groups(&mut self,h:isize)->Result<(),String>{let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;group_key(h,w,true)?;self.groups_held=Some((h,w));Ok(())}
+ pub fn release_groups(&mut self){if let Some((h,w))=self.groups_held.take(){if let Err(e)=group_key(h,w,false){self.log.push(e);}}}
  pub fn dismiss_result(&self,h:isize)->Result<(),String>{
  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Clavier non validé")?;
  character_key(h,w,0x1b)
@@ -440,11 +454,14 @@ impl Diagnostic {
   character_key(h,w,0x43)
  }
 }
+impl Drop for Diagnostic {
+ fn drop(&mut self) {self.release_groups();}
+}
 #[cfg(windows)]
 fn group_key(h:isize,w:isize,pressed:bool)->Result<(),String>{
  use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
- if !keyboard_recipient_valid(h,w)||(pressed&&(!game_active(h)||emergency())){return Err("Z : jeu inactif ou clavier invalide".into());}
- unsafe {
+  unsafe {
+  if IsWindow(w as _)==0 || GetAncestor(w as _,GA_ROOT)!=h as _ || (pressed&&(!keyboard_recipient_valid(h,w)||!game_active(h)||emergency())){return Err("Z : destinataire invalide ou jeu inactif".into());}
  let scan=MapVirtualKeyW(0x5a,0);
  let down=(1u32|(scan<<16)) as LPARAM;
  let up=((down as u32)|0xc0000000) as i32 as LPARAM;
@@ -459,8 +476,8 @@ fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
  use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
  if !game_active(h)||!keyboard_recipient_valid(h,w)||emergency(){return Err("Jeu inactif ou clavier invalide".into());}
  unsafe {let down=(1u32|(MapVirtualKeyW(vk as u32,0)<<16)) as LPARAM;let up=((down as u32)|0xc0000000) as i32 as LPARAM;
- if PostMessageW(w as _,WM_KEYDOWN,vk,down)==0{return Err("Envoi C impossible".into());}
- if PostMessageW(w as _,WM_KEYUP,vk,up)==0{return Err("Relâchement C impossible".into());}}
+  if PostMessageW(w as _,WM_KEYDOWN,vk,down)==0{return Err(format!("Envoi touche {vk:#x} : erreur {}",GetLastError()));}
+  if PostMessageW(w as _,WM_KEYUP,vk,up)==0{return Err(format!("Relâchement touche {vk:#x} : erreur {}",GetLastError()));}}
  Ok(())
 }
 #[cfg(not(windows))]

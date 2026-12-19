@@ -2,7 +2,8 @@ use eframe::egui;
 #[cfg(windows)]
 pub fn capture(handle:Option<isize>)->Result<egui::ColorImage,String>{
  use windows_sys::Win32::{Foundation::*,Graphics::Gdi::*,UI::WindowsAndMessaging::*};
- let h=handle.ok_or("Selectionnez une fenetre")? as HWND;
+  let h=handle.ok_or("Selectionnez une fenetre")? as HWND;
+ if !crate::input::game_active(h as isize){return Err("Jeu inactif : capture suspendue".into());}
  unsafe {
  let mut r:RECT=std::mem::zeroed();
  if IsWindow(h)==0 || IsIconic(h)!=0 || GetClientRect(h,&mut r)==0{return Err("Fenetre indisponible ou minimisee".into());}
@@ -12,10 +13,18 @@ pub fn capture(handle:Option<isize>)->Result<egui::ColorImage,String>{
  let dc=GetDC(std::ptr::null_mut());if dc.is_null(){return Err("GetDC a echoue".into());}
  let mem=CreateCompatibleDC(dc);if mem.is_null(){ReleaseDC(std::ptr::null_mut(),dc);return Err("CreateCompatibleDC a echoue".into());}
  let bmp=CreateCompatibleBitmap(dc,w,t);if bmp.is_null(){DeleteDC(mem);ReleaseDC(std::ptr::null_mut(),dc);return Err("Bitmap indisponible".into());}
- let old=SelectObject(mem,bmp);let ok=BitBlt(mem,0,0,w,t,dc,origin.x,origin.y,SRCCOPY|CAPTUREBLT);SelectObject(mem,old);
+ let old=SelectObject(mem,bmp);
+ if old.is_null()||old as isize == -1{DeleteDC(mem);DeleteObject(bmp);ReleaseDC(std::ptr::null_mut(),dc);return Err("Sélection du bitmap GDI impossible".into());}
+ let ok=BitBlt(mem,0,0,w,t,dc,origin.x,origin.y,SRCCOPY|CAPTUREBLT);
+ let restored=SelectObject(mem,old);
  let mut info:BITMAPINFO=std::mem::zeroed();info.bmiHeader.biSize=std::mem::size_of::<BITMAPINFOHEADER>() as u32;info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-t;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
- let mut pixels=vec![0u8;w as usize*t as usize*4];let lines=GetDIBits(mem,bmp,0,t as u32,pixels.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS);DeleteObject(bmp);DeleteDC(mem);ReleaseDC(std::ptr::null_mut(),dc);
- if ok==0||lines!=t{return Err("Capture GDI impossible".into());}for p in pixels.chunks_exact_mut(4){p.swap(0,2);p[3]=255;}Ok(egui::ColorImage::from_rgba_unmultiplied([w as usize,t as usize],&pixels))
+ let mut pixels=Vec::new();
+ let len=w as usize*t as usize*4;
+ let lines=if ok!=0&&!restored.is_null()&&restored as isize != -1&&pixels.try_reserve_exact(len).is_ok(){pixels.resize(len,0u8);GetDIBits(mem,bmp,0,t as u32,pixels.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS)}else{0};
+ DeleteDC(mem);DeleteObject(bmp);ReleaseDC(std::ptr::null_mut(),dc);
+  if ok==0||lines!=t{return Err("Capture GDI impossible".into());}
+  if !crate::input::game_active(h as isize){return Err("Focus perdu pendant la capture".into());}
+  for p in pixels.chunks_exact_mut(4){p.swap(0,2);p[3]=255;}Ok(egui::ColorImage::from_rgba_unmultiplied([w as usize,t as usize],&pixels))
  }
 }
 #[cfg(windows)]
@@ -35,7 +44,7 @@ pub const PANEL_RATIO:f64=0.584;
 /// Locate connected dark blue regions, allowing text and icon holes.
 pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Option<PanelRect>{
  let [w,h]=image.size;let step=4;let (gw,gh)=(w/step,h/step);
- if gw<40||gh<60{return None;}
+  if gw<40||gh<60||w.checked_mul(h)!=Some(image.pixels.len()){return None;}
  let mut mask=vec![false;gw*gh];
  for y in 0..gh {for x in 0..gw {
   let c=image.pixels[(y*step+2)*w+x*step+2];
