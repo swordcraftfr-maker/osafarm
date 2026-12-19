@@ -51,31 +51,97 @@ impl Diagnostic {
         }
     }
     pub fn ui(&mut self,ui:&mut egui::Ui,target:Option<isize>) {
-        ui.label("Test manuel unique. Aucune répétition automatique.");
-        ui.label("Arrière-plan strict — aucun déplacement de souris ni activation.");
+        let accent=egui::Color32::from_rgb(72,217,176);
+        let amber=egui::Color32::from_rgb(245,190,90);
+        let panel=egui::Color32::from_rgb(23,31,43);
+        let stroke=egui::Stroke::new(1.0,egui::Color32::from_rgb(48,61,76));
+        let frame=||egui::Frame::none().fill(panel).stroke(stroke).rounding(8.0).inner_margin(egui::Margin::same(14.0));
         self.mode=Mode::Background;
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.method,Method::Post,"PostMessage");
-            ui.selectable_value(&mut self.method,Method::Send,"SendMessage");
+        if target.is_none() {self.cancel();}
+        let busy=self.pending.is_some() || self.key_pending.is_some();
+        let enabled=target.is_some() && !busy;
+        egui::ScrollArea::vertical().id_salt("input_diagnostic").show(ui,|ui|{
+            frame().show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui|{
+                    ui.label(egui::RichText::new("ARRIÈRE-PLAN STRICT").strong().color(accent));
+                    ui.separator();
+                    ui.label(egui::RichText::new(if target.is_some() {"Cible sélectionnée"}else{"Aucune fenêtre sélectionnée"}).color(if target.is_some(){accent}else{amber}));
+                });
+                ui.small("Aucun déplacement du curseur physique. Aucun changement de focus.");
+                if let Some(h)=target {ui.monospace(format!("HWND : {:#x}",h as usize));}
+            });
+            ui.add_space(10.0);
+            frame().show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.heading("01  Configuration");
+                ui.add_space(6.0);
+                ui.add_enabled_ui(!busy,|ui|{
+                    ui.label("Méthode de transmission");
+                    ui.horizontal_wrapped(|ui|{
+                        ui.selectable_value(&mut self.method,Method::Send,"SendMessage · recommandé");
+                        ui.selectable_value(&mut self.method,Method::Post,"PostMessage");
+                    });
+                    ui.add_space(8.0);
+                    ui.label("Type de clic");
+                    ui.horizontal_wrapped(|ui|{
+                        ui.selectable_value(&mut self.action,Action::Left,"Gauche");
+                        ui.selectable_value(&mut self.action,Action::Right,"Droit");
+                        ui.selectable_value(&mut self.action,Action::Double,"Double");
+                    });
+                    ui.add_space(8.0);
+                    ui.horizontal_wrapped(|ui|{
+                        ui.label("X client");
+                        ui.add(egui::DragValue::new(&mut self.x).range(0..=32767));
+                        ui.label("Y client");
+                        ui.add(egui::DragValue::new(&mut self.y).range(0..=32767));
+                    });
+                });
+            });
+            ui.add_space(10.0);
+            frame().show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.heading("02  Ciblage et exécution");
+                ui.add_space(6.0);
+                if let Some((at,..))=self.pending {
+                    let remaining=at.saturating_duration_since(Instant::now()).as_secs_f32();
+                    ui.add(egui::ProgressBar::new((1.0-remaining/3.0).clamp(0.0,1.0)).fill(amber).text(format!("Clic dans {remaining:.1} s")));
+                } else if self.armed {
+                    ui.label(egui::RichText::new("ARMÉ — visez dans le jeu puis appuyez sur ² ou F9").strong().color(amber));
+                } else {
+                    ui.label(if target.is_some() {"Prêt pour un test unique"}else{"Sélectionnez une fenêtre dans la session."});
+                }
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui|{
+                    let arm=egui::Button::new(if self.armed {"Désarmer"}else{"Armer le ciblage"}).min_size(egui::vec2(150.0,36.0));
+                    if ui.add_enabled(enabled,arm).clicked(){self.armed=!self.armed;}
+                    let test=egui::Button::new("Tester dans 3 s").min_size(egui::vec2(140.0,36.0));
+                    if ui.add_enabled(enabled,test).clicked(){
+                        self.armed=false;
+                        if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y,self.mode));}
+                    }
+                    if ui.add_enabled(busy || self.armed,egui::Button::new("Annuler").min_size(egui::vec2(90.0,36.0))).clicked(){self.cancel();}
+                });
+                ui.small("² / F9 : capturer le point   |   F8 : annuler   |   Délai : 3 secondes");
+                if let Some(notice)=self.notice(){ui.label(notice);}
+            });
+            ui.add_space(10.0);
+            frame().show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui|{
+                    ui.heading("03  Journal");
+                    ui.label(format!("{} événements",self.log.len()));
+                    if ui.add_enabled(!self.log.is_empty(),egui::Button::new("Effacer")).clicked(){self.log.clear();}
+                    if ui.add_enabled(!self.log.is_empty(),egui::Button::new("Copier")).clicked(){ui.ctx().copy_text(self.log.join("\n"));}
+                });
+                ui.small("Retour API uniquement : la réaction du jeu reste à vérifier.");
+                ui.separator();
+                if self.log.is_empty(){ui.label("Aucun test enregistré.");}
+                egui::ScrollArea::vertical().id_salt("input_log").max_height(240.0).show(ui,|ui|{
+                    for line in self.log.iter().rev(){ui.label(line);ui.separator();}
+                });
+            });
         });
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.action,Action::Left,"Gauche");
-            ui.selectable_value(&mut self.action,Action::Right,"Droit");
-            ui.selectable_value(&mut self.action,Action::Double,"Double");
-        });
-        ui.horizontal(|ui| {ui.label("X client");ui.add(egui::DragValue::new(&mut self.x));ui.label("Y client");ui.add(egui::DragValue::new(&mut self.y));});
-        ui.label("Armez le test, placez la souris dans le jeu, puis appuyez sur ² (ou F9).");
-        if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none() && (self.method!=Method::Physical || self.vm),egui::Button::new(if self.armed {"Désarmer"} else {"Armer le raccourci"})).clicked(){self.armed=!self.armed;}
-        if self.armed {ui.label("Test armé : ² / F9");}
-        let enabled=target.is_some() && self.pending.is_none() && self.key_pending.is_none() && (self.method!=Method::Physical || self.vm);
-        if ui.add_enabled(enabled,egui::Button::new("Tester dans 3 secondes")).clicked() {
-            self.armed=false; if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y,self.mode));}
-        }
-        if let Some((at,..))=self.pending {ui.label(format!("Test dans {:.1} s — F8 pour annuler",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler").clicked(){self.cancel();}}
-        ui.separator();ui.heading("Inventaire");
-        ui.label("Le clavier arrière-plan est ignoré par le client testé. Ciblez directement son icône avec ² / F9.");
-        ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
-        egui::ScrollArea::vertical().max_height(240.0).show(ui,|ui|{for line in self.log.iter().rev(){ui.label(line);}});
     }
 }
 #[cfg(windows)]
