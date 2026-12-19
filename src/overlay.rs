@@ -2,11 +2,23 @@
 pub enum Command { Start, Pause, KeyboardYes, KeyboardNo, ConfirmEnd, CombatAuto, InvocationSlot(usize), CalibrateSpells }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State { Running, Paused, Stopped }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Hud<'a> {
+    pub notice: &'a str,
+    pub monster_count: Option<usize>,
+    pub engagement: bool,
+    pub combat_pending: bool,
+    pub invocation_mask: u32,
+    pub calibrating: bool,
+    pub icons: &'a [String],
+    pub spell_rect: Option<(usize, usize, usize, usize)>,
+}
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
     use windows_sys::Win32::Graphics::Dwm::DwmFlush;
-    use super::{Command, State};
+    use super::{Command, Hud, State};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
     unsafe extern "system" fn control_proc(h:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
         match msg {
@@ -22,7 +34,7 @@ mod platform {
         let mut b=tiny_skia::PathBuilder::new();b.move_to(x+r,y);b.line_to(x+w-r,y);b.quad_to(x+w,y,x+w,y+r);b.line_to(x+w,y+h-r);b.quad_to(x+w,y+h,x+w-r,y+h);b.line_to(x+r,y+h);b.quad_to(x,y+h,x,y+h-r);b.line_to(x,y+r);b.quad_to(x,y,x+r,y);b.close();
         if let Some(path)=b.finish(){let mut paint=tiny_skia::Paint::default();paint.set_color_rgba8(color[0],color[1],color[2],color[3]);p.fill_path(&path,&paint,tiny_skia::FillRule::Winding,tiny_skia::Transform::identity(),None);}
     }
-    unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32,state:State,seconds:u64,notice:Option<&str>,panel:Option<(u8,bool)>,stats:Option<&str>) -> bool {
+    unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32,state:State,seconds:u64,notice:Option<&str>,panel:Option<(u8,bool)>,hud:Option<Hud<'_>>) -> bool {
         let dc=CreateCompatibleDC(std::ptr::null_mut());
         if dc.is_null() { return false; }
         let mut info: BITMAPINFO=std::mem::zeroed();
@@ -35,6 +47,7 @@ mod platform {
         let bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&mut bits,std::ptr::null_mut(),0);
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
+        if old.is_null() || old as isize == -1 { DeleteDC(dc); DeleteObject(bitmap); return false; }
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
         pixels.fill(match i {18=>0xff48d9b0,19=>0xff60a5fa,16=>0xff253244,17=>0xff48d9b0,15=>0xff101720,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if (15..=17).contains(&i) {
@@ -45,11 +58,11 @@ mod platform {
                 for (dst,src) in pixels.iter_mut().zip(surface.data().chunks_exact(4)){*dst=u32::from_le_bytes([src[2],src[1],src[0],src[3]]);}
             }
         }
-        if (18..=41).contains(&i) && stats.is_some() {
-            let mask=stats.and_then(|s|s.split('|').nth(9)).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
+        if (18..=41).contains(&i) {
+            let mask=hud.map_or(0,|h|h.invocation_mask);
             let active=mask&(1u32<<(i-18))!=0;
             pixels.fill(if active{0xff48d9b0}else{0xff536073});
-            let icon=stats.and_then(|s|s.split('|').nth(35+i-18)).unwrap_or("");
+            let icon=hud.and_then(|h|h.icons.get(i-18)).map(String::as_str).unwrap_or("");
             for yy in 2..t-2 {for xx in 2..w-2 {
                 let k=((yy-2)*21+xx-2) as usize*6;
                 let rgb=icon.get(k..k+6).and_then(|v|u32::from_str_radix(v,16).ok()).unwrap_or(0x253244);
@@ -63,22 +76,22 @@ mod platform {
         }
         if i==42 {
             pixels.fill(0xff253244);SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
-            let text:Vec<u16>=if stats.is_some_and(|s|s.split('|').nth(34)==Some("1")){"Annuler calibration"}else{"Calibrer les sorts"}.encode_utf16().collect();
+            let text:Vec<u16>=if hud.is_some_and(|h|h.calibrating){"Annuler calibration"}else{"Calibrer les sorts"}.encode_utf16().collect();
             TextOutW(dc,12,4,text.as_ptr(),text.len() as i32);GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
         }
         if i==15 {
-            let parts:Vec<&str>=stats.unwrap_or("").split('|').collect();
             SetBkMode(dc,TRANSPARENT as i32);
             SetTextColor(dc,0x00b0d948);
-            let heading:Vec<u16>=format!("FARMING | {} monstres",parts.get(7).copied().unwrap_or("?")).encode_utf16().collect();
+            let count=hud.and_then(|h|h.monster_count).map_or("?".into(),|n|n.to_string());
+            let heading:Vec<u16>=format!("FARMING | {count} monstres").encode_utf16().collect();
             TextOutW(dc,12,10,heading.as_ptr(),heading.len() as i32);
             SetTextColor(dc,0x00eeeeee);
-            let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().collect();
+            let msg:Vec<u16>=hud.map_or("En attente",|h|h.notice).encode_utf16().collect();
             let mut rect=RECT{left:12,top:34,right:300,bottom:78};
             DrawTextW(dc,msg.as_ptr(),msg.len() as i32,&mut rect,DT_WORDBREAK|DT_END_ELLIPSIS);
             GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
         }
-        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.split('|').nth(6)==Some("1")){"Engagement : ON"}else{"Engagement : OFF"}}else{"Fin confirmée"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
+        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if hud.is_some_and(|h|h.engagement){"Engagement : ON"}else{"Engagement : OFF"}}else{"Fin confirmée"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !oldfont.is_null(){SelectObject(dc,oldfont);}if !font.is_null(){DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -96,7 +109,7 @@ mod platform {
             let text:Vec<u16>=format!("OSAFARM  |  {}  {:02}:{:02}:{:02}",label,seconds/3600,(seconds/60)%60,seconds%60).encode_utf16().collect();
             TextOutW(dc,36,6,text.as_ptr(),text.len() as i32);
             SetTextColor(dc,0x00a3a09a);
-            let count=stats.and_then(|s|s.split('|').nth(7)).unwrap_or("?");
+            let count=hud.and_then(|h|h.monster_count).map_or("?".into(),|n|n.to_string());
             let hint:Vec<u16>=format!("Monstres : {count}  |  CTRL").encode_utf16().collect();
             TextOutW(dc,36,25,hint.as_ptr(),hint.len() as i32);
             GdiFlush();
@@ -138,7 +151,7 @@ mod platform {
                 SetTextColor(dc,color);
                 let text:Vec<u16>=line.encode_utf16().collect();
                 TextOutW(dc,x,y,text.as_ptr(),text.len() as i32);
-                if !font.is_null(){SelectObject(dc,previous);DeleteObject(font);}
+                if !previous.is_null(){SelectObject(dc,previous);}if !font.is_null(){DeleteObject(font);}
             };
             if i==8 {
                 draw(if phase==3 {"OSAFARM  /  PAUSE AUTOMATIQUE"}else{"OSAFARM  /  CONFIGURATION"},80,17,12,600,0x00aeb3a4);
@@ -160,13 +173,13 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 67], geometry: [Option<(i32,i32,i32,i32)>; 67], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
+    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 67], geometry: [Option<(i32,i32,i32,i32)>; 67], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>, hud:Option<(String,Option<usize>,bool,u32,bool)>, icons:Vec<String> }
     impl Default for Outline {
-        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 67], geometry: [None; 67], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
+        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 67], geometry: [None; 67], visual:None, hover_hidden:false, notice:None,panel:None,hud:None,icons:Vec::new() } }
     }
     impl Outline {
         pub fn hide(&mut self) {
-            unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } for &h in &self.group_bars{ShowWindow(h,SW_HIDE);} }
+            unsafe { for h in self.bars { if !h.is_null() { SetWindowLongPtrW(h,GWLP_USERDATA,0); ShowWindow(h, SW_HIDE); } } for h in self.group_bars.drain(..){DestroyWindow(h);} }
             self.group_signature.clear();self.geometry = [None; 67]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
         }
         pub fn command(&mut self)->Option<Command> {
@@ -182,7 +195,7 @@ mod platform {
                 result
             }
         }
-        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>,stats:Option<&str>,manual:bool,groups:&[crate::farming::Group]) {
+        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>,hud:Hud<'_>,manual:bool,groups:&[crate::farming::Group]) {
             unsafe {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
@@ -207,9 +220,8 @@ mod platform {
                 let mut positions=vec![(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+94,312,88),(r.left+12,r.top+224,150,28),(r.left+12,r.top+184,312,38)];
                 for n in 0..24 {positions.push((r.left+12+(n%12)*26,r.top+286+(n/12)*26,25,25));}
                 positions.push((r.left+12,r.top+258,312,26));
-                let rect=stats.and_then(|s|s.split('|').nth(59)).map(|s|s.split(',').filter_map(|v|v.parse::<i32>().ok()).collect::<Vec<_>>()).unwrap_or_default();
-                let grid_ok=rect.len()==4&&rect[2]>rect[0]+120&&rect[3]>rect[1]+20;
-                for n in 0..24 {if grid_ok {let col=n%12;let row=n/12;let x=rect[0]+col*(rect[2]-rect[0])/12;let y=rect[1]+row*(rect[3]-rect[1])/2;let xx=rect[0]+(col+1)*(rect[2]-rect[0])/12;let yy=rect[1]+(row+1)*(rect[3]-rect[1])/2;positions.push((origin.x+x,origin.y+y,xx-x,yy-y));}else{positions.push((r.left,r.top,1,1));}}
+                let grid=hud.spell_rect.filter(|_|origin_ok);
+                for n in 0..24 {if let Some((l,t,r,b))=grid {let (l,t,r,b)=(l as i32,t as i32,r as i32,b as i32);let col=n%12;let row=n/12;let x=l+col*(r-l)/12;let y=t+row*(b-t)/2;let xx=l+(col+1)*(r-l)/12;let yy=t+(row+1)*(b-t)/2;positions.push((origin.x+x,origin.y+y,xx-x,yy-y));}else{positions.push((r.left,r.top,1,1));}}
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -219,12 +231,18 @@ mod platform {
                 }
                 let hud_hidden=!ctrl_down&&cursor_ok&&cursor.x>=r.left+12&&cursor.x<r.left+324&&cursor.y>=r.top+94&&cursor.y<r.top+338;
                 let modal_hidden=!ctrl_down&&cursor_ok&&cursor.x>=cx&&cursor.x<cx+440&&cursor.y>=cy&&cursor.y<cy+ph;
-                let calibrating=stats.is_some_and(|s|s.split('|').nth(34)==Some("1"));
+                let calibrating=hud.calibrating;
+                let hud_changed=self.hud.as_ref().map_or(true,|(notice,count,engagement,mask,calibrating)|notice!=hud.notice||*count!=hud.monster_count||*engagement!=hud.engagement||*mask!=hud.invocation_mask||*calibrating!=hud.calibrating);
+                let icons_changed=self.icons.as_slice()!=hud.icons;
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
                 let state_changed=self.visual.map(|v|v.0)!=Some(state);
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
+                    if (i>=43 && (grid.is_none() || !ctrl_down || calibrating)) || (calibrating && (i==6 || (8..=14).contains(&i) || (16..=41).contains(&i))) || (!ctrl_down&&cursor_ok&&i>=4&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t) || (hud_hidden&&(15..=42).contains(&i)) || (modal_hidden&&(8..=10).contains(&i)) || ((18..=42).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (r.right-r.left<336 || r.bottom-r.top<260)) || (i==16 && !hud.combat_pending) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                        if self.geometry[i].take().is_some() { let bar=self.bars[i]; SetWindowLongPtrW(bar,GWLP_USERDATA,0); ShowWindow(bar, SW_HIDE); changed=true; }
+                        continue;
+                    }
                     if self.bars[i].is_null() {
                         self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if !([5,9,10,16,17].contains(&i)||(18..=42).contains(&i)) {WS_EX_TRANSPARENT} else {0}, if !([5,9,10,16,17].contains(&i)||(18..=42).contains(&i)) {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { complete=false; continue; }
@@ -232,20 +250,17 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if (i>=43 && (!grid_ok || !ctrl_down || calibrating)) || (calibrating && (i==6 || (8..=14).contains(&i) || (16..=41).contains(&i))) || (!ctrl_down&&cursor_ok&&i>=4&&cursor.x>=x&&cursor.x<x+w&&cursor.y>=y&&cursor.y<y+t) || (hud_hidden&&(15..=42).contains(&i)) || (modal_hidden&&(8..=10).contains(&i)) || ((18..=41).contains(&i)&&calibrating) || (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
-                        if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
-                        continue;
+                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !(([4,15,17].contains(&i)||(18..=42).contains(&i)) && hud_changed) && !((18..=41).contains(&i)&&icons_changed) && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
+                    if !present(bar,i,x,y,w,t,state,seconds,notice,panel,Some(hud)) || SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 {
+                        SetWindowLongPtrW(bar,GWLP_USERDATA,0); ShowWindow(bar,SW_HIDE); self.geometry[i]=None; complete=false; continue;
                     }
-                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !(([4,15,17].contains(&i)||i>=18) && self.stats.as_deref()!=stats) && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
-                    if !present(bar,i,x,y,w,t,state,seconds,notice,panel,stats) { complete=false; continue; }
-                    if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { complete=false; continue; }
                     self.geometry[i] = Some((x,y,w,t));
                     changed=true;
                 }
-                let signature:Vec<_>=groups.iter().take(20).map(|g|(g.x+origin.x,g.y+origin.y,g.width,g.height,manual||g.level>0&&g.xp>0)).collect();
+                let signature:Vec<_>=groups.iter().take(if origin_ok {20}else{0}).map(|g|(g.x+origin.x,g.y+origin.y,g.width,g.height,manual||g.level>0&&g.xp>0)).collect();
                 if signature!=self.group_signature {self.group_signature=signature;
                 for &bar in &self.group_bars {DestroyWindow(bar);} self.group_bars.clear();
-                if ClientToScreen(h,&mut origin)!=0 {
+                if origin_ok {
                     for (n,g) in groups.iter().take(20).enumerate(){
                         let x=origin.x+g.x-g.width/2;let y=origin.y+g.y;
                         let good=g.level>0&&g.xp>0;
@@ -255,12 +270,12 @@ mod platform {
                         let regions=if manual{vec![(y,g.height,18)]}else{vec![(y,g.height,if good{0}else{11})]};
                         for (ry,rh,kind) in regions{if rh<3{continue;}for (xx,yy,ww,hh) in [(x,ry,g.width,3),(x,ry+rh-3,g.width,3),(x,ry,3,rh),(x+g.width-3,ry,3,rh)]{
                             let bar=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT,class.as_ptr(),std::ptr::null(),WS_POPUP,xx,yy,ww,hh,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
-                            if !bar.is_null(){let _=SetWindowDisplayAffinity(bar,0x11);let _=present(bar,kind,xx,yy,ww,hh,if n==0{State::Paused}else{State::Running},0,None,None,None);let _=colorref;SetWindowPos(bar,HWND_TOPMOST,xx,yy,ww,hh,SWP_NOACTIVATE|SWP_SHOWWINDOW);self.group_bars.push(bar);}
+                            if !bar.is_null(){let _=SetWindowDisplayAffinity(bar,0x11);if present(bar,kind,xx,yy,ww,hh,if n==0{State::Paused}else{State::Running},0,None,None,None)&&SetWindowPos(bar,HWND_TOPMOST,xx,yy,ww,hh,SWP_NOACTIVATE|SWP_SHOWWINDOW)!=0{self.group_bars.push(bar);}else{DestroyWindow(bar);self.group_signature.clear();}let _=colorref;}else{self.group_signature.clear();}
                         }}
                     }
                 }
                 }
-                if complete { self.visual=Some((state,seconds)); self.notice=notice.map(str::to_owned);self.panel=panel;self.stats=stats.map(str::to_owned); }
+                if complete { self.visual=Some((state,seconds)); self.notice=notice.map(str::to_owned);self.panel=panel;if hud_changed{self.hud=Some((hud.notice.into(),hud.monster_count,hud.engagement,hud.invocation_mask,hud.calibrating));}if icons_changed{self.icons=hud.icons.to_vec();} }
                 if changed { let _=DwmFlush(); }
             }
         }
@@ -270,6 +285,6 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>,_:Option<&str>,_:bool,_:&[crate::farming::Group]) {} pub fn command(&mut self)->Option<super::Command> {None} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>,_:super::Hud<'_>,_:bool,_:&[crate::farming::Group]) {} pub fn command(&mut self)->Option<super::Command> {None} pub fn hide(&mut self) {} }
 }
 pub use platform::Outline;

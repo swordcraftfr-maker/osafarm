@@ -1,5 +1,5 @@
 use eframe::egui;
-pub struct Binding { pub label:String, pub key:String, pub hold:bool }
+pub struct Binding { pub label:String, pub key:String, pub hold:bool, fixed_hold:bool, spell_slot:Option<usize> }
 pub struct Profile { rows:Vec<Binding>, tab:usize, search:String }
 impl Default for Profile {
  fn default()->Self {
@@ -12,16 +12,17 @@ impl Default for Profile {
    ("Monture","",false),("Succès","",false),("Équipement","",false),("Chat","",false),("Fermer une fenêtre","",false),
    ("Mode tactique","",false),("Mode créatures","",false),("Afficher la grille","",false),("Afficher les PV","",false),
    ("Afficher les déplacements","",false),("Fin de placement","",false),("Objets rapides","",false)
-  ] {rows.push(Binding{label:label.into(),key:key.into(),hold});}
+   ] {rows.push(Binding{label:label.into(),key:key.into(),hold,fixed_hold:label=="Interactions",spell_slot:None});}
   for (i,key) in ["&","é","\"","'","(","-","è","_","ç","à",")","="].iter().enumerate(){
-   rows.push(Binding{label:format!("Sort {}",i+1),key:key.to_string(),hold:false});
-   rows.push(Binding{label:format!("Sort {}",i+13),key:format!("Ctrl + {key}"),hold:false});
+    rows.push(Binding{label:format!("Sort {}",i+1),key:key.to_string(),hold:false,fixed_hold:false,spell_slot:Some(i)});
+    rows.push(Binding{label:format!("Sort {}",i+13),key:format!("Ctrl + {key}"),hold:false,fixed_hold:false,spell_slot:Some(i+12)});
   }
   Self{rows,tab:0,search:String::new()}
  }
 }
 impl Profile {
- pub fn spell_key(&self,i:usize)->&str { if i>=24{return "";} &self.rows[27+(i%12)*2+i/12].key }
+  fn spell_row(&self,slot:usize)->Option<usize>{self.rows.iter().position(|r|r.spell_slot==Some(slot))}
+  pub fn spell_key(&self,slot:usize)->&str { self.spell_row(slot).map_or("",|i|self.rows[i].key.as_str()) }
 
  pub fn ui(&mut self,ui:&mut egui::Ui){
   let accent=egui::Color32::from_rgb(72,217,176);
@@ -33,7 +34,7 @@ impl Profile {
    ui.horizontal_wrapped(|ui|{
     ui.label(egui::RichText::new("AZERTY").strong().color(accent));
     ui.label(format!("{} / {} configurés",self.rows.iter().filter(|r|!r.key.trim().is_empty()).count(),self.rows.len()));
-    ui.label("PostMessage · arrière-plan strict");
+     ui.label("Barres de sorts : utilisation en premier plan");
    });
    ui.small("Profil modifiable en mémoire. Aucun envoi de touche depuis cette page.");
    ui.horizontal_wrapped(|ui|{
@@ -54,8 +55,8 @@ impl Profile {
    for (title,indices,category) in [
     ("Interface du jeu",vec![0,6,7,8,9,10,11,12,13,14,15,16,17,18,19,26],1),
     ("Combat et observation",vec![1,2,3,4,5,20,21,22,23,24,25],2),
-    ("Barre de sorts 1",(0..12).map(|i|27+i*2).collect::<Vec<_>>(),3),
-    ("Barre de sorts 2 · Ctrl",(0..12).map(|i|28+i*2).collect::<Vec<_>>(),3)
+     ("Barre de sorts 1",(0..12).filter_map(|i|self.spell_row(i)).collect::<Vec<_>>(),3),
+     ("Barre de sorts 2 · Ctrl",(12..24).filter_map(|i|self.spell_row(i)).collect::<Vec<_>>(),3)
    ] {
     if tab!=0 && tab!=category {continue;}
     let visible:Vec<usize>=indices.into_iter().filter(|&i|query.is_empty() || self.rows[i].label.to_lowercase().contains(&query) || self.rows[i].key.to_lowercase().contains(&query)).collect();
@@ -80,11 +81,10 @@ impl Profile {
           ui.set_max_width(width);
           ui.set_min_height(if category==3 {65.0}else{88.0});
           ui.add(egui::Label::new(egui::RichText::new(&row.label).strong()).wrap());
-          let configured=!row.key.trim().is_empty();
-          ui.add_sized([width,26.0],egui::TextEdit::singleline(&mut row.key).hint_text("À définir").font(egui::TextStyle::Body));
-          if row.label=="Interactions" {row.hold=true;ui.label(egui::RichText::new("Maintien obligatoire").color(egui::Color32::from_rgb(245,190,90)));}
+           ui.add_sized([width,26.0],egui::TextEdit::singleline(&mut row.key).hint_text("À définir").font(egui::TextStyle::Body));
+           if row.fixed_hold && row.hold {ui.label(egui::RichText::new("Maintien obligatoire").color(egui::Color32::from_rgb(245,190,90)));}
           else if category!=3 {ui.checkbox(&mut row.hold,"Maintenir");}
-          else {ui.small(if configured {"Appui"}else{"Non configuré"});}
+           else {ui.small(if !row.key.trim().is_empty() {"Appui"}else{"Non configuré"});}
          });
         });
        });
@@ -94,5 +94,21 @@ impl Profile {
     }
    }
   });
+ }
+}
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+ #[test]
+ fn slots_do_not_depend_on_display_order(){
+  let mut profile=Profile::default();
+  profile.rows.reverse();
+  assert_eq!(profile.spell_key(0),"&");
+  assert_eq!(profile.spell_key(11),"=");
+  assert_eq!(profile.spell_key(12),"Ctrl + &");
+  assert_eq!(profile.spell_key(23),"Ctrl + =");
+  assert_eq!(profile.spell_key(24),"");
+  assert!(profile.rows.iter().any(|r|r.label=="Interactions"&&r.fixed_hold&&r.hold));
  }
 }

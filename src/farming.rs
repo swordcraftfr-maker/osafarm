@@ -4,6 +4,7 @@ pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub
 fn dark(c:egui::Color32)->bool {c.r()<75&&c.g()<75&&c.b()<105&&c.b()>=c.r().saturating_add(3)&&c.r().abs_diff(c.g())<22}
 fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
  let [w,h]=image.size;
+ if w.checked_mul(h)!=Some(image.pixels.len()){return Vec::new();}
  let step=2usize;let gw=w/step;let gh=h/step;
  let mut mask=vec![false;gw*gh];
  for y in 0..gh{for x in 0..gw{mask[y*gw+x]=dark(image.pixels[y*step*w+x*step]);}}
@@ -24,7 +25,9 @@ pub fn manual_boxes(image:&egui::ColorImage)->Vec<Group>{
  candidates(image).into_iter().map(|(x,y,w,h)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:h as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
 }
 pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
- let [w,h]=image.size;
+  let [w,h]=image.size;
+  if w.checked_mul(h)!=Some(image.pixels.len()){return Err("Dimensions de capture incohérentes".into());}
+  let deadline=std::time::Instant::now()+std::time::Duration::from_secs(30);
  let mut groups=Vec::new();
  for (x,y,width,_height) in candidates(image) {
   let line=(width as f64*0.20).round() as usize;
@@ -51,7 +54,7 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
   let read=|mask:&egui::ColorImage,digits:bool,psm:&str| {
    let mut data=format!("P5\n{} {}\n255\n",mask.size[0],mask.size[1]).into_bytes();
    data.extend(mask.pixels.iter().map(|c|c.r()));
-   crate::character_ocr::read(&data,digits,psm)
+    crate::character_ocr::read_until(&data,digits,psm,deadline)
   };
   let inset=(width/20).max(2);
   let level_src=crop(x+inset,y,width-2*inset,line);
@@ -83,7 +86,8 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
 }
 
 pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
- let [w,h]=image.size;
+  let [w,h]=image.size;
+  if w.checked_mul(h)!=Some(image.pixels.len()){return Vec::new();}
  let gw=w/2;let gh=h/2;
  let mut mask=vec![false;gw*gh];
  for y in 0..gh{for x in 0..gw{let c=image.pixels[y*2*w+x*2];mask[y*gw+x]=c.r()<85&&c.g()<95&&c.b()<110&&c.b()>=c.r()&&c.r().abs_diff(c.g())<25;}}
@@ -106,7 +110,7 @@ pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
 }
 
 pub fn placement_visible(image:&egui::ColorImage)->bool{
- let [w,h]=image.size;if w<320||h<240{return false;}
+  let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return false;}
  let(mut blue,mut orange)=(0usize,0usize);
  for y in (h/12..h*82/100).step_by(4){for x in (0..w).step_by(4){
  let c=image.pixels[y*w+x];let(r,g,b)=(c.r() as i32,c.g() as i32,c.b() as i32);
@@ -132,7 +136,7 @@ pub fn placement_visible(image:&egui::ColorImage)->bool{
 
 
 pub fn victory_visible(image:&egui::ColorImage)->bool{
- let [w,h]=image.size;if w<320||h<240{return false;}
+  let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return false;}
  let gold=|c:egui::Color32|c.r()>175&&c.g()>105&&c.r().saturating_sub(c.b())>90&&c.g().saturating_sub(c.b())>55;
  let dark=|c:egui::Color32|c.r()<80&&c.g()<80&&c.b()<115&&c.b()>c.r();
  // Ribbon text interrupts gold runs: measure coverage across a window instead.
@@ -153,17 +157,19 @@ pub fn victory_visible(image:&egui::ColorImage)->bool{
 }
 
 // Require the actual result title, not just a gold object.
-pub fn victory_text(image:&egui::ColorImage)->bool{
- let [w,h]=image.size;let (x0,x1,y0,y1)=(w/8,w*7/8,h/12,h*4/5);
- if x1<=x0||y1<=y0{return false;}
+pub fn victory_text(image:&egui::ColorImage)->Result<bool,String>{
+  let [w,h]=image.size;
+  if w.checked_mul(h)!=Some(image.pixels.len()){return Err("Dimensions de capture incohérentes".into());}
+  let (x0,x1,y0,y1)=(w/8,w*7/8,h/12,h*4/5);
+  if x1<=x0||y1<=y0{return Ok(false);}
  let mut data=format!("P5\n{} {}\n255\n",x1-x0,y1-y0).into_bytes();
  for y in y0..y1{for x in x0..x1{let c=image.pixels[y*w+x];data.push(if c.r()>200&&c.g()>190&&c.b()>150{0}else{255});}}
- crate::character_ocr::read(&data,false,"11").map(|s|s.split(|c:char|!c.is_alphabetic()).any(|word|word.eq_ignore_ascii_case("VICTOIRE"))).unwrap_or(false)
+ crate::character_ocr::read(&data,false,"11").map(|s|s.split(|c:char|!c.is_alphabetic()).any(|word|word.eq_ignore_ascii_case("VICTOIRE")))
 }
 
 /// Ignore HUD and borders; a nearly black central playfield is not actionable.
 pub fn loading_frame(image:&egui::ColorImage)->bool{
- let [w,h]=image.size;if w<320||h<240{return true;}
+  let [w,h]=image.size;if w<320||h<240||w.checked_mul(h)!=Some(image.pixels.len()){return true;}
  let(mut dark,mut total)=(0usize,0usize);
  for y in (h/5..h*4/5).step_by(8){for x in (w/4..w*4/5).step_by(8){let c=image.pixels[y*w+x];total+=1;if c.r().max(c.g()).max(c.b())<30{dark+=1;}}}
  total==0||dark*100>=total*90
@@ -196,4 +202,21 @@ pub fn turn_visual_candidate(image: &egui::ColorImage) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+ #[test]
+ fn malformed_capture_is_not_actionable() {
+  let image=egui::ColorImage{size:[640,480],pixels:vec![]};
+  assert!(loading_frame(&image));
+  assert!(!placement_visible(&image));
+  assert!(!turn_visual_candidate(&image));
+  assert!(!victory_visible(&image));
+  assert!(victory_text(&image).is_err());
+  assert!(monster_boxes(&image).is_empty());
+  assert!(manual_boxes(&image).is_empty());
+  assert!(scan(&image).is_err());
+ }
 }

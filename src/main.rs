@@ -57,8 +57,8 @@ impl eframe::App for App {
             egui::ScrollArea::vertical().id_salt("sessions").max_height(180.0).show(ui,|ui| {
                 for (i,s) in self.sessions.iter().enumerate() {
                     let name=if s.character.name.is_empty() {format!("Session {:02}",s.id)} else {s.character.name.clone()};
-                    let subtitle=if s.running() {"Observation"} else if s.status=="En pause" {"En pause"} else if s.target.is_some() {"Prête"} else {"Fenêtre à sélectionner"};
-                    let color=if s.running() {egui::Color32::from_rgb(72,217,176)} else if s.status=="En pause" {egui::Color32::from_rgb(245,190,90)} else {egui::Color32::GRAY};
+                    let subtitle=s.state_label();
+                    let color=if s.running() {egui::Color32::from_rgb(72,217,176)} else if s.paused() {egui::Color32::from_rgb(245,190,90)} else {egui::Color32::GRAY};
                     let (rect,response)=ui.allocate_exact_size(egui::vec2(ui.available_width(),46.0),egui::Sense::click());
                     let fill=if self.active==i {egui::Color32::from_rgb(30,80,73)} else if response.hovered() {egui::Color32::from_rgb(35,46,62)} else {egui::Color32::from_rgb(26,35,49)};
                     let p=ui.painter().with_clip_rect(rect);
@@ -100,15 +100,16 @@ impl eframe::App for App {
                 });
                 ui.horizontal(|ui| {
                     if ui::session_button(ui,"Démarrer",1,s.target.is_some()&&!s.running(),egui::Color32::from_rgb(24,105,87)) {s.start();}
-                    if ui::session_button(ui,"Pause",2,s.running(),egui::Color32::from_rgb(100,77,35)) {s.pause();}
+                    if ui::session_button(ui,"Pause",2,s.can_pause(),egui::Color32::from_rgb(100,77,35)) {s.pause();}
                     if ui::session_button(ui,"Arrêt",3,s.target.is_some(),egui::Color32::from_rgb(112,48,57)) {s.stop();}
                 });
             });
             ui.separator();
             ui::navigation(ui,&mut self.page);
         });
-        for (i,s) in self.sessions.iter_mut().enumerate() {s.tick(i==self.active,&self.shortcuts);}
+        for (i,s) in self.sessions.iter_mut().enumerate() {if i!=self.active{s.tick(false,&self.shortcuts);}}
         let s=&mut self.sessions[self.active];
+        s.tick(true,&self.shortcuts);
         egui::CentralPanel::default().show(ctx,|ui| {
             ui.add_space(10.0);
             ui.heading(egui::RichText::new(ui::PAGES[self.page]).size(25.0));
@@ -116,7 +117,7 @@ impl eframe::App for App {
             ui.add_space(12.0);
             if self.page==0 || self.page==2 {
                 ui.columns(3,|cols| {
-                    ui::metric(&mut cols[0],"État",if s.running() {"Observation"} else {"Inactif"});
+                     ui::metric(&mut cols[0],"État",s.state_label());
                     ui::metric(&mut cols[1],"Latence GDI",&s.latency.map(|v|format!("{v:.1} ms")).unwrap_or("Inconnue".into()));
                     ui::metric(&mut cols[2],"Capture FPS",&format!("{:.1}",s.fps));
                 });
