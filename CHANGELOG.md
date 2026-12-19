@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Fin de tour : après une tentative bornée pour chaque invocation configurée, un sort sans aperçu valide ne retient plus le tour. Sur deux captures actives, OsaFarm utilise le raccourci configuré ou clique sur FIN DE TOUR s’il n’est pas utilisable. Deux captures du bouton inactif réarment les sorts ; une disparition isolée du bouton ne répète pas le clic.
 - Monstres hors combat : largeur minimale ramenée de 24/1280 à 18/1280 de la capture. Sur la capture réelle d’Incarnam, les silhouettes d’environ 40 px étaient toutes rejetées à 2559 px de large ; le rejeu en retient désormais 15. Les filtres de forme, de couleur et de stabilité restent inchangés.
 - Invocation : reconnaissance du dégradé vert de déplacement, mesuré sur une capture réelle et retrouvé dans le journal avant le premier sort, en plus du sol clair. Les exclusions du centre occupé et de l’aperçu déjà bleu restent inchangées.
 - Invocation : de petites irrégularités de sol au bord d’un losange ne suffisent plus à le rejeter. Le cœur doit rester entièrement libre, au moins 94 % du sol inspecté est exigé, et un aperçu déjà bleu dans l’image de référence ne déclenche jamais de clic. Le journal précise le taux de sol, les défauts au cœur, le bleu préalable et la couleur centrale.

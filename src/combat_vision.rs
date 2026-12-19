@@ -259,6 +259,11 @@ pub fn placement_zone(image: &ColorImage) -> bool {
 }
 
 impl ActionButton {
+    pub fn center(&self) -> (i32, i32) {
+        let (x, y) = self.0.center();
+        (x.round() as i32, y.round() as i32)
+    }
+
     pub fn visual_label(&self, image: &ColorImage) -> ActionLabel {
         if has_end_turn_label(image, self.0, INK_MIN) {
             ActionLabel::EndTurn
