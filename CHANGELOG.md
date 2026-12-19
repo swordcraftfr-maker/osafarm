@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+- Sessions multiples avec fenetres distinctes et workers independants.
+- Personnage et diagnostics propres a chaque session.
+- Interface contextuelle, overlay uniquement pour la session selectionnee.
+- Test unitaire ajoute, compilation et tests non executes.
+
+
 ## 0.3.4
 - Session compacte, commandes sur une ligne et infobulles.
 - Correction du literal f32 dans Stroke::new.
