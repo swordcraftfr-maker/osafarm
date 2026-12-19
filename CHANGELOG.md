@@ -87,3 +87,7 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.5.6
 - Routage clavier selon les coordonnées souris et test WM_CHAR distinct.
+
+## 0.5.7
+- Arrière-plan strict et SendMessage par défaut.
+- Masquage des tests clavier non fonctionnels et des modes avec activation.
