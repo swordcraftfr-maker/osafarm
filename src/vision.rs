@@ -39,8 +39,12 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
  let mut mask=vec![false;gw*gh];
  for y in 0..gh {for x in 0..gw {
   let c=image.pixels[(y*step+2)*w+x*step+2];
-  mask[y*gw+x]=c.r()>=15 && c.r()<=85 && c.g()>=15 && c.g()<=90 && c.b()>=c.r().saturating_add(5) && c.b()>=c.g().saturating_add(4) && c.b()<=125;
+  mask[y*gw+x]=c.r()>=15 && c.r()<=100 && c.g()>=15 && c.g()<=105 && c.r().abs_diff(c.g())<=14 && c.b()>=c.r().saturating_add(8) && c.b()>=c.g().saturating_add(7) && c.b()<=145;
  }}
+ // Close one-cell gaps without connecting distant regions.
+ let mut dilated=mask.clone();
+ for y in 1..gh-1 {for x in 1..gw-1 {let i=y*gw+x;dilated[i]=mask[i]||mask[i-1]||mask[i+1]||mask[i-gw]||mask[i+gw];}}
+ for y in 1..gh-1 {for x in 1..gw-1 {let i=y*gw+x;mask[i]=mask[i]||(dilated[i]&&dilated[i-1]&&dilated[i+1]&&dilated[i-gw]&&dilated[i+gw]);}}
  let mut best=None;let mut best_score=0.0_f64;let mut stack=Vec::new();
  for i in 0..mask.len(){
   if !mask[i]{continue;}mask[i]=false;stack.push(i);
