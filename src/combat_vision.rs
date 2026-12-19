@@ -2,7 +2,10 @@
 use eframe::egui::{Color32, ColorImage};
 
 const BUTTON_RGB: [(u8, u8); 3] = [(100, 221), (121, 237), (0, 68)];
-const BUTTON_HEIGHT: (f32, f32) = (0.04, 0.08);
+// The reference crop is 44 px high on a 720 px client (6.1 %). Measured on a
+// 1500 x 1400 client the same button is 3.1 %: keep a wide band, the colour,
+// the aspect and the fill already reject the rest of the UI.
+const BUTTON_HEIGHT: (f32, f32) = (0.02, 0.09);
 const BUTTON_ASPECT: (f32, f32) = (3.0, 5.0);
 const BUTTON_FILL: f32 = 0.55;
 const INK_MIN: u8 = 210;
@@ -358,14 +361,26 @@ pub(crate) mod tests {
 
     #[test]
     fn action_button_filters_by_ratios_at_both_scales() {
+        // 2 % to 9 % of the client height after the in-game measurement (3.1 % seen),
+        // aspect 3 to 5, so a thin strip or a square is still rejected.
         let lime = Color32::from_rgb(221, 121, 68);
-        for (w, h, expected) in [(24, 8, true), (80, 16, true), (28, 7, false),
-            (68, 17, false), (23, 8, false), (81, 16, false)] {
+        for (w, h, expected) in [(24, 8, true), (80, 16, true), (60, 18, true),
+            (80, 20, false), (20, 10, false), (60, 10, false), (9, 3, false)] {
             let mut frame = ColorImage::new([160, 200], Color32::BLACK);
             paint(&mut frame, (10, 100, 10 + w, 100 + h), lime);
             assert_eq!(action_button(&frame).is_some(), expected);
             assert_eq!(action_button(&stretch(&frame, 2)).is_some(), expected);
         }
+    }
+
+    #[test]
+    fn action_button_is_found_on_a_tall_client() {
+        // Measured in game: 1500 x 1400 client, 141 x 44 button (3.1 % of the height).
+        let mut frame = ColorImage::new([1500, 1400], Color32::BLACK);
+        paint(&mut frame, (1300, 1200, 1441, 1244), Color32::from_rgb(147, 171, 12));
+        let button = action_button(&frame).expect("bouton visible sur un client haut");
+        assert_eq!(button.visual_label(&frame), ActionLabel::Ready);
+        assert!(!button.label_mask(&frame).is_empty());
     }
 
     #[test]
