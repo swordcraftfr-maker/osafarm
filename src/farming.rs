@@ -17,7 +17,7 @@ fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
    for q in [if x>0{Some(p-1)}else{None},if x+1<gw{Some(p+1)}else{None},if y>0{Some(p-gw)}else{None},if y+1<gh{Some(p+gw)}else{None}].into_iter().flatten(){if mask[q]{mask[q]=false;stack.push(q);}}
   }
   let bw=(r-l+1)*step;let bh=(b-t+1)*step;
-   if !geo::in_width_range(w,bw,geo::GROUP_W)||!geo::in_height_range(image.size,bw,bh,geo::GROUP_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT{continue;}
+   if !geo::in_width_range(w,bw,geo::GROUP_W)||!geo::in_height_range(bw,bh,geo::GROUP_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT{continue;}
   out.push((l*step,t*step,bw,bh));
  }
  out.sort_by_key(|v|std::cmp::Reverse(v.2*v.3));out.truncate(40);out
@@ -103,7 +103,7 @@ pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
    for q in [if x>0{Some(p-1)}else{None},if x+1<gw{Some(p+1)}else{None},if y>0{Some(p-gw)}else{None},if y+1<gh{Some(p+gw)}else{None}].into_iter().flatten(){if mask[q]{mask[q]=false;stack.push(q);}}
   }
   let bw=(r-l+1)*2;let bh=(b-t+1)*2;
-   if !geo::in_width_range(w,bw,geo::MONSTER_W)||!geo::in_height_range(image.size,bw,bh,geo::MONSTER_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT||l==0||t==0||r+1==gw||b+1==gh{continue;}
+   if !geo::in_width_range(w,bw,geo::MONSTER_W)||!geo::in_height_range(bw,bh,geo::MONSTER_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT||l==0||t==0||r+1==gw||b+1==gh{continue;}
   let x=l*2;let y=t*2;
   if x<w/5&&y<h/2{continue;}
   let center=image.pixels[(y+bh/2)*w+x+bw/2];
@@ -164,9 +164,13 @@ mod tests {
  const SKY:egui::Color32=egui::Color32::from_rgb(200,210,225);
 
  fn paint(image:&mut egui::ColorImage,[l,t,r,b]:[usize;4],color:egui::Color32){
-  let [w,h]=image.size;
-  for y in geo::y(h,t)..geo::y(h,b){
-   image.pixels[y*w+geo::x(w,l)..y*w+geo::x(w,r)].fill(color);
+  // The reference layout scales uniformly: the game letterboxes inside the
+  // client, so the height does not stretch a 16:9 UI on a 1500 x 1400 window
+  // (measured: a 44 px button stays ~50 px, not 85).
+  let [w,_]=image.size;
+  let s=|v:usize|(v as u128*w as u128/1280) as usize;
+  for y in s(t)..s(b){
+   image.pixels[y*w+s(l)..y*w+s(r)].fill(color);
   }
  }
 

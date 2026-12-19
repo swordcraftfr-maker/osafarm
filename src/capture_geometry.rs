@@ -55,13 +55,14 @@ pub fn in_width_range(w: usize, pixels: usize, [lo, hi]: [usize; 2]) -> bool {
     (lo as u128 * w as u128..=hi as u128 * w as u128).contains(&scaled)
 }
 
-pub fn in_height_range([w, h]: [usize; 2], bw: usize, bh: usize, [lo, hi]: [usize; 2]) -> bool {
-    // Floor the aspect limits in reference coordinates, exactly as before at
-    // 1280 × 720; compare in that same coordinate system on other captures.
-    let bw = bw as u128 * REF_W as u128;
-    let limit = |percent: usize| bw * percent as u128 / (100 * w as u128);
-    let scaled = bh as u128 * REF_H as u128;
-    (limit(lo) * h as u128..=limit(hi) * h as u128).contains(&scaled)
+pub fn in_height_range(bw: usize, bh: usize, [lo, hi]: [usize; 2]) -> bool {
+    // Height over width is scale-free: the UI grows uniformly on both axes, so
+    // the ratio needs no reference normalization. Mixing the capture's width
+    // and height (a 1500 x 1400 client is not 16:9) rejected every component
+    // and the monsters disappeared.
+    let low = lo as u128 * bw as u128 / 100;
+    let high = hi as u128 * bw as u128 / 100;
+    (low..=high).contains(&(bh as u128))
 }
 
 pub fn height_from_width([w, h]: [usize; 2], bw: usize, ratio: f64) -> usize {
@@ -108,7 +109,7 @@ mod tests {
                 assert_eq!(in_width_range(1280, bw, width), legacy_width.contains(&bw));
                 for bh in (2..=720).step_by(2) {
                     assert_eq!(
-                        in_height_range([1280, 720], bw, bh, aspect),
+                        in_height_range(bw, bh, aspect),
                         (bw * lo / 100..=bw * hi / 100).contains(&bh)
                     );
                 }
