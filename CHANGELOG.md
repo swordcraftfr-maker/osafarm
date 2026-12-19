@@ -200,3 +200,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.9
 - Recalibrage proportionnel des zones numériques et normalisation des glyphes.
+
+## 0.8.10
+- Reconnaissance complémentaire des boucles des chiffres 0 et 8.
