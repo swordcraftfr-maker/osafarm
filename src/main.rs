@@ -3,6 +3,7 @@ mod ui;
 mod overlay;
 mod session;
 mod input;
+mod shortcuts;
 use session::Session;
 use eframe::egui;
 use std::time::Duration;
@@ -34,9 +35,10 @@ struct App {
     active: usize,
     next_id: u64,
     page: usize,
+    shortcuts: shortcuts::Profile,
 }
 impl Default for App {
-    fn default()->Self { Self { windows:windows(), sessions:vec![Session::new(1)], active:0,next_id:2,page:0 } }
+    fn default()->Self { Self { windows:windows(), sessions:vec![Session::new(1)], active:0,next_id:2,page:0,shortcuts:Default::default() } }
 }
 impl eframe::App for App {
     fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame) {
@@ -138,6 +140,7 @@ impl eframe::App for App {
                 });
                 ui.label("Données propres à cette session. OCR non implémenté.");
             } else if self.page==2 {ui.label("Capture interne sans aperçu. OCR non implémenté.");}
+            else if self.page==9 {self.shortcuts.ui(ui);}
             else if self.page==10 {s.input.ui(ui,s.target);}
             else {ui.label("Module non implémenté.");}
         });
