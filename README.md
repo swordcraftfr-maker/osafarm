@@ -1,4 +1,4 @@
-# OsaFarm 0.4.4
+# OsaFarm 0.4.5
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -23,3 +23,5 @@ Version 0.4.2 : commandes de capture cliquables sur le bandeau de la session sel
 Version 0.4.3 : etat et chronometre actif par session sur le bandeau. Pause conserve le temps, arret remet a zero. Validation Windows en attente.
 
 Version 0.4.4 : contour de la fenetre synchronise avec la couleur du logo selon l'etat. Validation Windows en attente.
+
+Version 0.4.5 : bouton contextuel lecture/pause unique sur le bandeau ; arret dans application principale. Validation Windows en attente.
