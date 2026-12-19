@@ -123,3 +123,7 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.6.7
 - Panneau central de validation clavier avec état actif/inactif et boutons de test, confirmation et poursuite.
+
+## 0.6.8
+- Surveillance continue du focus et panneau d'attente récurrent.
+- Suspension de capture et du chronomètre, reprise automatique après retour du focus.
