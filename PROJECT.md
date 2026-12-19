@@ -271,3 +271,6 @@ Temporisation après Échap réussi au niveau API ; résultat encore détecté m
 
 ## Etat v0.12.0
 Sélection des huit premiers emplacements d’invocation sur overlay. Masque en mémoire par session, désactivé par défaut. Calibration, reconnaissance du tour et exécution à développer. Compilation Windows non vérifiée.
+
+## Etat v0.12.1
+Overlay relié au profil de raccourcis existant, ordre numérique des 24 sorts. Configuration en mémoire, exécution non implémentée. Validation Windows requise.
