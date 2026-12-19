@@ -217,3 +217,6 @@ OCR des deux lignes complètes, extraction par libellés et accord de deux lectu
 
 ## Etat v0.10.2
 Diagnostic géométrique manuel, capture toutes les 200 ms pendant Z actif. Validation Windows requise.
+
+## Etat v0.10.3
+Diagnostic manuel continu au premier plan, dialogue clavier masqué pendant le test. Filtre chromatique expérimental.
