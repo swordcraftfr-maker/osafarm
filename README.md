@@ -104,3 +104,6 @@ Version 0.8.1 : correction de l'import egui dans le module OCR (E0433). Recompil
 Version 0.8.2 : HUD en cartes avec pictogrammes colorés, zones OCR élargies. Validation Windows requise.
 
 Version 0.8.3 : bouton Actualiser sur le HUD, pictogrammes système Windows. Validation Windows requise.
+
+## OCR v0.8.4
+Lancer.cmd et Update-Test.cmd provisionnent automatiquement Tesseract 5.5.0 et le modèle anglais figé dans runtime/ocr/5.5.0. Internet nécessaire au premier lancement ; aucun PATH requis. Installation silencieuse NSIS, pouvant demander une élévation Windows. Les empreintes SHA256 du téléchargement et du modèle sont contrôlées. Validation Windows requise.
