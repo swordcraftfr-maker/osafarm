@@ -52,13 +52,13 @@ mod platform {
             let hint:Vec<u16>="CTRL : maintenir le bandeau".encode_utf16().collect();
             TextOutW(dc,36,25,hint.as_ptr(),hint.len() as i32);
             GdiFlush();
-            for p in pixels { *p |= 0xff000000; }
+            for p in pixels.iter_mut() { *p |= 0xff000000; }
         }
         if i==6 {
             SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
             let text:Vec<u16>=notice.unwrap_or("").encode_utf16().collect();
             TextOutW(dc,8,8,text.as_ptr(),text.len() as i32);GdiFlush();
-            for p in pixels { *p |= 0xff000000; }
+            for p in pixels.iter_mut() { *p |= 0xff000000; }
         }
         let dest=POINT{x,y}; let src=POINT{x:0,y:0}; let size=SIZE{cx:w,cy:t};
         let blend=BLENDFUNCTION{BlendOp:0,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:1};
