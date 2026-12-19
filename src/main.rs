@@ -163,6 +163,7 @@ impl eframe::App for App {
                 ui.label("Détection continue quand le jeu est actif. Affichez les groupes avec Z : turquoise = bandeau complet.");
                 if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}
                 ui.label(s.farm_status());
+                farm_xp_table(ui,s.farm_results());
                 egui::ScrollArea::vertical().id_salt("farm_ocr_images").max_height(380.0).show(ui,|ui|{
                     for (i,g) in s.farm_results().iter().enumerate(){
                         ui.group(|ui|{
@@ -178,12 +179,28 @@ impl eframe::App for App {
                     }
                 });
             }
+            else if self.page==3 {ui.heading("Analyse des groupes");if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());}
             else if self.page==9 {self.shortcuts.ui(ui);}
-            else if self.page==10 {s.input.ui(ui,s.target);ui.separator();ui.heading("Diagnostic des groupes");if ui.button("Lancer / annuler l’analyse Z").clicked(){s.toggle_farm();}ui.label(s.farm_status());for g in s.farm_results(){ui.label(format!("Niveau OCR : {:?} | XP OCR : {:?}",g.raw_level,g.raw_xp));}}
+            else if self.page==10 {s.input.ui(ui,s.target);ui.separator();ui.heading("Diagnostic des groupes");if ui.button("Lancer / annuler l’analyse Z").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());for g in s.farm_results(){ui.label(format!("Niveau OCR : {:?} | XP OCR : {:?}",g.raw_level,g.raw_xp));}}
             else {ui.label("Module non implémenté.");}
         });
         if self.sessions.iter().any(|s|s.target.is_some()) {let hz=self.sessions.iter().filter(|s|s.panel_test && s.running()).filter_map(|s|s.target).map(vision::refresh_hz).max();ctx.request_repaint_after(hz.map_or(Duration::from_millis(100),|hz|Duration::from_secs_f64(1.0/hz.max(1) as f64)));}
     }
+}
+fn farm_xp_table(ui:&mut egui::Ui,groups:&[crate::farming::Group]){
+    if groups.is_empty(){ui.label("Aucun résultat OCR. Lancez une analyse.");return;}
+    let mut rows:Vec<_>=groups.iter().enumerate().collect();
+    rows.sort_by_key(|(_,g)|std::cmp::Reverse(g.xp_proposals.iter().flatten().copied().max().unwrap_or(0)));
+    egui::Grid::new("farm_xp_proposals").striped(true).show(ui,|ui|{
+        for label in ["Groupe","Niveau","XP lecture 1","XP lecture 2","Validation"]{ui.strong(label);}ui.end_row();
+        for (i,g) in rows{
+            ui.label((i+1).to_string());
+            ui.label(if g.level>0{g.level.to_string()}else{"?".into()});
+            for v in g.xp_proposals{ui.label(v.map(|n|format!("{n} XP")).unwrap_or("Illisible".into()));}
+            if g.level>0&&g.xp>0{ui.colored_label(egui::Color32::from_rgb(72,217,176),"Confirmé");}else{ui.colored_label(egui::Color32::from_rgb(245,190,90),"Non confirmé");}
+            ui.end_row();
+        }
+    });
 }
 fn main() -> eframe::Result<()> {
     eframe::run_native("OsaFarm", eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([800.0, 550.0]), ..Default::default() }, Box::new(|cc| {
