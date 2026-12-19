@@ -31,7 +31,7 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
+        pixels.fill(match i {11..=14=>0xff48d9b0,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -61,7 +61,7 @@ mod platform {
             for p in pixels.iter_mut() { *p |= 0xff000000; }
         }
         if i==7 {for yy in 0..t {for xx in 0..w {let dx=xx-w/2;let dy=yy-t/2;let d=dx*dx+dy*dy;if (225..=324).contains(&d) || (dx.abs()<=1 && dy.abs()<=5) || (dy.abs()<=1 && dx.abs()<=5) {pixels[(yy*w+xx) as usize]=0xfff5be5a;}}}}
-        if i>=8 {
+        if (8..=10).contains(&i) {
             let (phase,active)=panel.unwrap_or((0,false));
             let accent=if phase==3 || (phase==0 && !active){0xfff5be5a}else{0xff48d9b0};
             let enabled=phase==2 || active;
@@ -112,14 +112,14 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 11], geometry: [Option<(i32,i32,i32,i32)>; 11], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)> }
+    pub struct Outline { bars: [HWND; 15], geometry: [Option<(i32,i32,i32,i32)>; 15], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)> }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 11], geometry: [None; 11], visual:None, hover_hidden:false, notice:None,panel:None } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 15], geometry: [None; 15], visual:None, hover_hidden:false, notice:None,panel:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 11]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
+            self.geometry = [None; 15]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
@@ -134,7 +134,7 @@ mod platform {
                 result
             }
         }
-        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>) {
+        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>) {
             unsafe {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
@@ -154,7 +154,9 @@ mod platform {
                 let panel=keyboard.map(|p|(p,GetAncestor(GetForegroundWindow(),GA_ROOT)==h));
                 let ph=if matches!(keyboard,Some(3)){108}else if matches!(keyboard,Some(1)){154}else{206};
                 let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40)];
+                let mut origin=POINT{x:0,y:0};let bounds_ok=bounds.is_some() && ClientToScreen(h,&mut origin)!=0;
+                let (bx,by,bw,bh)=bounds.unwrap_or((0,0,4,4));let bx=bx+origin.x;let by=by+origin.y;
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,2),(bx,by+bh-2,bw,2),(bx,by,2,bh),(bx+bw-2,by,2,bh)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -173,11 +175,11 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if (i>=8 && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if (i>=11 && !bounds_ok) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
-                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !(i==6 && self.notice.as_deref()!=notice) && !(i>=8 && self.panel!=panel) { continue; }
+                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
                     if !present(bar,i,x,y,w,t,state,seconds,notice,panel) { complete=false; continue; }
                     if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { complete=false; continue; }
                     self.geometry[i] = Some((x,y,w,t));
@@ -193,6 +195,6 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>) {} pub fn command(&mut self)->Option<super::Command> {None} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>) {} pub fn command(&mut self)->Option<super::Command> {None} }
 }
 pub use platform::Outline;
