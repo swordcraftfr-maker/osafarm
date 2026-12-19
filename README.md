@@ -56,3 +56,5 @@ Version 0.6.0 : profil de raccourcis AZERTY éditable dans Paramètres, 24 sorts
 Version 0.6.1 : paramètres en cartes adaptatives, recherche, catégories et deux barres de sorts distinctes. Compilation à vérifier.
 
 Version 0.6.2 : correction du débordement des cartes de raccourcis, disposition verticale et largeur bornée. Rendu à confirmer.
+
+Version 0.6.3 : raccourci C pour les caractéristiques, confirmé par utilisateur ; future ouverture du panneau pour OCR.
