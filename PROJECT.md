@@ -109,3 +109,6 @@ Détecteur visuel expérimental sans OCR, rectangle suivi par overlay transparen
 
 ## Etat v0.7.1
 Détection activée uniquement par test dédié ; C envoyé une fois au HWND clavier validé. Heuristique de proportions, pas encore de template matching ni OCR.
+
+## Etat v0.7.2
+Détection par composantes connexes sous-échantillonnées, filtrage souple des proportions et densité. Pas de reconnaissance sémantique du titre.
