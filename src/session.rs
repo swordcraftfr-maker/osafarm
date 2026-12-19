@@ -247,7 +247,7 @@ impl Session {
             self.invocation_pending=None;
         }
         let down=crate::input::calibration_click();
-        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if a.0>=0&&a.1>=0&&p.0>=0&&p.1>=0&&right<=w&&bottom<=t&&right.saturating_sub(x)>=120&&bottom.saturating_sub(y)>=20 {let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();if self.spell_in_combat{self.combat_spell_rect=rect;self.combat_spell_icons=icons;}else{self.spell_rect=rect;self.spell_icons=icons;}self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
+        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if a.0>=0&&a.1>=0&&p.0>=0&&p.1>=0&&right<=w&&bottom<=t&&right.saturating_sub(x)>=120&&bottom.saturating_sub(y)>=20 {let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
         self.spell_key_down=down;
         if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
         if self.farm_manual && selected && !inactive{
@@ -273,12 +273,12 @@ impl Session {
  }else{
  if self.map_loading{self.map_stable=self.map_stable.saturating_add(1);if self.map_stable>=4{self.map_loading=false;self.log_event("TRANSITION MAP_STABLE");}}
  let hud_turn=!self.map_loading&&crate::farming::turn_visual_candidate(&image);
- let placement=!self.ready_sent&&crate::farming::placement_visible(&image);
+ let placement=!self.ready_sent&&!hud_turn&&crate::farming::placement_visible(&image);
  if placement || (hud_turn&&self.combat_pending) {self.spell_in_combat=true;}
  if placement||hud_turn {self.engage_at=None;}
  if self.engage_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(12))&&!self.map_loading&&!placement&&!hud_turn {self.engage_at=None;self.combat_pending=false;self.ready_sent=false;self.ready_at=None;self.engage_armed=false;self.log_event("ENGAGEMENT TIMEOUT");self.farm_notice="Engagement non confirmé : réarmez après vérification".into();}
  // A session can be armed after combat has already started.
- if hud_turn && !placement && self.engage_armed && self.running() && self.combat_pending && self.ready_sent && self.ready_at.is_none() {
+ if hud_turn && !placement && self.engage_armed && self.running() && self.combat_pending && self.ready_at.is_none() {
  self.combat_pending=true;
  self.ready_sent=true;
  self.ready_at=Some(Instant::now()-Duration::from_secs(5));
@@ -319,17 +319,11 @@ impl Session {
  self.invocation_wait=Some(Instant::now()+Duration::from_millis(1500));
  }
  } else if let Some(slot)=(0..24usize).find(|i|self.invocation_mask & !self.invocation_attempted & (1u32<<*i)!=0) {
- if let Some((x,y,r,b))=self.combat_spell_rect {
- if r<=image.size[0] && b<=image.size[1] && r>x && b>y {
  self.invocation_attempted|=1u32<<slot;
- let sx=x+(2*(slot%12)+1)*(r-x)/24;
- let sy=y+(2*(slot/12)+1)*(b-y)/4;
- match crate::input::click_monster(h,sx as i32,sy as i32) {
- Ok(_)=>{self.invocation_pending=Some((Instant::now(),slot,image.clone()));self.log_event(&format!("INVOCATION SELECT slot={}",slot+1));},
- Err(e)=>{self.engage_armed=false;self.log_event(&format!("INVOCATION ERROR {e}"));}
+ match self.input.spell_shortcut(h,shortcuts.spell_key(slot)){
+ Ok(())=>{self.invocation_pending=Some((Instant::now(),slot,image.clone()));self.log_event(&format!("INVOCATION SELECT slot={} key={}",slot+1,shortcuts.spell_key(slot)));},
+ Err(e)=>{self.engage_armed=false;self.log_event(&format!("INVOCATION ERROR {e}"));self.farm_notice=e;}
  }
- }
- } else {self.farm_notice="Calibrez la barre en combat".into();}
  }
  }
  if victory {
@@ -399,8 +393,8 @@ impl Session {
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}",self.invocation_mask);
         let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
-        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|(if self.spell_in_combat&&!self.combat_spell_icons.is_empty(){&self.combat_spell_icons}else{&self.spell_icons}).get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
-        let stats=format!("{stats}|{}",(if self.spell_in_combat{self.combat_spell_rect}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
+        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|self.spell_icons.get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
+        let stats=format!("{stats}|{}",(if self.spell_calibrating{self.spell_rect}else{None}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
