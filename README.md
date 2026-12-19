@@ -58,3 +58,5 @@ Version 0.6.1 : paramètres en cartes adaptatives, recherche, catégories et deu
 Version 0.6.2 : correction du débordement des cartes de raccourcis, disposition verticale et largeur bornée. Rendu à confirmer.
 
 Version 0.6.3 : raccourci C pour les caractéristiques, confirmé par utilisateur ; future ouverture du panneau pour OCR.
+
+Version 0.6.4 : résolution du destinataire clavier Chromium sans ciblage préalable, refus si ambigu. Compilation et réaction à confirmer.
