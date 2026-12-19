@@ -287,3 +287,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.10
 - Protection contre les faux positifs de victoire et Échap prématuré.
+
+## 0.11.11
+- Suspension pendant chargement et stabilisation de la carte avant reprise.
