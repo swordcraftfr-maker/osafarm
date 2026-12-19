@@ -303,3 +303,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.12.1
 - Remplace les huit boutons génériques par les 24 sorts et leurs raccourcis réels.
+
+## 0.12.2
+- Grille compacte de 24 icônes et calibration manuelle F9.
