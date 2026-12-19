@@ -129,3 +129,23 @@ pub fn placement_visible(image:&egui::ColorImage)->bool{
  }
  false
 }
+
+ // Result banner: gold ribbon above a broad dark result panel.
+ pub fn victory_visible(image:&egui::ColorImage)->bool{
+ let [w,h]=image.size;if w<320||h<240{return false;}
+ let gold=|c:egui::Color32|c.r()>180&&c.g()>115&&c.r().saturating_sub(c.b())>100&&c.g().saturating_sub(c.b())>65;
+ let dark_panel=|c:egui::Color32|c.r()<65&&c.g()<65&&c.b()<100&&c.b()>c.r();
+ for y in (h/8..h*3/4).step_by(3){
+ let mut run=0usize;
+ for x in w/8..w*7/8{
+ if gold(image.pixels[y*w+x]){run+=1;}else{run=0;}
+ if run< w/16 || run> w/3 {continue;}
+ let cx=x-run/2;let span=run*2;
+ if cx<span||cx+span>=w||y+span>=h{continue;}
+ let mut n=0;let mut total=0;
+ for yy in [y+span/3,y+span/2,y+span*3/4]{for xx in (cx-span/2..cx+span/2).step_by(4){total+=1;if dark_panel(image.pixels[yy*w+xx]){n+=1;}}}
+ if total>0&&n*100>=total*85{return true;}
+ }
+ }
+ false
+}
