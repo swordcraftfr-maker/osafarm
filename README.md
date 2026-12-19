@@ -1,15 +1,16 @@
-# OsaFarm 0.6.0
+# OsaFarm 0.12.4
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
 ## Installation
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
 
-## Etat
-Capture GDI en arriere-plan sans apercu, diagnostic FPS et latence, overlay BGRA/DWM valide visuellement par l'utilisateur en v0.3.2. Panneau Session compact en v0.3.4, compilation non verifiee. v0.3.3 compilee selon utilisateur. OCR, navigation et combat autonomes non implementes.
+## État actuel (main, après 0.12.4)
+Sessions en mémoire, capture GDI de la zone client visible du jeu actif, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. La capture d'une session se suspend à la perte de focus ou de sélection ; une pause manuelle ne reprend pas d'elle-même.
 
-## Mode isole
-Installer le jeu et OsaFarm dans une VM Windows compatible. Le clic physique de test exige que la fenetre cible soit active dans la session. Ne pas utiliser ce mode sur l'hote si vous souhaitez conserver votre souris.
+Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux. L'engagement et les invocations sont également expérimentaux ; pas de navigation autonome, de bestiaire intégré ni de persistance. Les raccourcis de combat utilisent des entrées au premier plan : le jeu doit rester actif. Un retour positif de l'API Windows ne prouve pas une réaction du jeu.
+
+Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
 
@@ -29,7 +30,7 @@ Version 0.4.5 : bouton contextuel lecture/pause unique sur le bandeau ; arret da
 Version 0.4.6 : maintenir Ctrl pour garder le bandeau visible et utiliser le bouton lecture/pause. Masquage au survol sans Ctrl. Arret dans application principale. Validation Windows en attente.
 
 ## Diagnostic des entrées
-Tests manuels PostMessage, SendMessageTimeout et SendInput. Coordonnées client, délai 3 secondes, F8 annule avant émission. SendInput exige autorisation explicite du déplacement de la souris et cible active, sans obligation de VM. Retour API ne confirme pas réaction du jeu. Compilation non vérifiée.
+Le diagnostic souris expose uniquement l'arrière-plan strict par PostMessage ou SendMessageTimeout, sans déplacement du curseur ni activation de la fenêtre. Coordonnées client, délai de trois secondes, F8 annule les tests différés. Il ne propose ni SendInput, ni activation temporaire, ni mode VM. Les tests clavier et UI Automation sont distincts ; une invocation UIA déjà lancée n'est pas annulable par F8. Les versions ci-dessous retracent des modes anciens, pas les options actuelles.
 
 Version 0.5.1 : avertissement overlay avant et après test, erreurs Win32 et validation des fenêtres enfants pour SendInput. Réaction du jeu non confirmée.
 
@@ -194,7 +195,7 @@ Version 0.12.3 : survol masque les panneaux sauf Ctrl ; calibration Ctrl + clic 
 Version 0.12.4 : correction des indices du HUD et quadrillage de calibration sur la barre originale lorsque Ctrl est maintenu.
 
 ## Invocation automatique expérimentale (main, après 0.12.4)
-- Sélection par clic dans la barre calibrée en combat, masque des invocations, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms.
+- Sélection par le raccourci de l'emplacement coché, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms. La calibration fournit les miniatures et le quadrillage de repérage, pas le raccourci.
 - Détection du tour visuelle uniquement ; OCR du tour, confirmation de réussite, double calibration et passage automatique non implémentés.
 - Compilation et validation Windows non effectuées. Utilisation expérimentale uniquement.
 

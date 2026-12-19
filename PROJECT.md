@@ -285,7 +285,7 @@ Masquage au survol des panneaux principaux et contrôles, calibration Ctrl + cli
 Indices masque, calibration et icônes corrigés. Quadrillage transparent 24 cases après calibration, visible sous Ctrl. Validation Windows requise.
 
 ## Invocation automatique expérimentale (main, après 0.12.4)
-- Sélection par clic dans la barre calibrée en combat, masque des invocations, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms.
+- Sélection par le raccourci de l'emplacement coché, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms. La calibration sert aux miniatures et au quadrillage de repérage.
 - Détection du tour visuelle uniquement ; OCR du tour, confirmation de réussite, double calibration et passage automatique non implémentés.
 - Compilation et validation Windows non effectuées. Utilisation expérimentale uniquement.
 
@@ -304,3 +304,12 @@ Réinitialisation à l'armement, priorité au HUD de tour, récupération d'un c
 - Exiger cargo fmt --check, cargo check, cargo clippy et cargo test dans une CI Windows pour chaque évolution.
 - Distinguer compilation, tests automatisés et validation réelle dans le jeu. Ne jamais annoncer une validation non effectuée.
 - En cas de régression, privilégier le diagnostic reproductible ou le retour au dernier état validé plutôt que l'accumulation de correctifs.
+
+## Revue de fiabilité (non publié ; base 12cec0e)
+
+- L'état affiché ne dépend plus du texte de diagnostic GDI. La pause manuelle annule les demandes en cours ; les captures des sessions non sélectionnées sont suspendues. Un changement de fenêtre invalide coordonnées, clavier, calibration et résultats liés à l'ancienne cible. Le relâchement de Z utilise le destinataire initial, y compris à la fermeture.
+- Le HUD reçoit des champs typés. La grille calibrée apparaît avec Ctrl hors mode calibration ; la confirmation de fin n'est proposée qu'en combat. Les fenêtres d'overlay invisibles ne sont plus créées d'avance, et les échecs de rendu/positionnement sont traités sans conserver de contrôle actif périmé.
+- Les échecs GDI sont vérifiés avant la lecture du bitmap ; la capture n'est acceptée que si le focus de la cible est toujours valide. L'invocation UIA refuse une recherche tronquée, qui ne démontre pas l'unicité.
+- Tesseract est limité à cinq secondes par appel, avec un budget par analyse et au plus trois tâches OCR simultanées. Une annulation ignore le résultat sans interrompre immédiatement le processus ; un échec OCR de victoire n'est plus assimilé à une réponse négative. Les dimensions d'image et le nombre de régions OCR sont vérifiés.
+- L'interrupteur d'engagement ne libère plus le verrou de combat. Une lecture OCR négative ne suffit pas à déclarer le résultat disparu s'il reste visible. L'engagement ne clique pas si un placement ou un HUD de tour est détecté. Le compte à rebours Échap utilise un seul échantillon de temps. Les 24 raccourcis sont associés à leurs emplacements, indépendamment de l'ordre des entrées ; le maintien obligatoire d'Interactions reste une règle.
+- Les seuils visuels, les temps de combat et la stratégie d'invocation ne sont pas recalibrés. Exécution Windows et comportement réel à vérifier séparément du contrôle de types.

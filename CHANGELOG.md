@@ -1,5 +1,14 @@
 # Changelog
 
+## Non publié (sur 0.12.4)
+
+- Sessions : état cohérent entre tableau de bord et overlay ; pause manuelle sans redémarrage implicite, suspension des sessions non sélectionnées et nettoyage des données de l'ancienne cible. Relâchement de Z au destinataire initial en cas d'annulation ou de fermeture.
+- HUD : données typées, grille accessible sous Ctrl après calibration, confirmation de fin affichée seulement en combat et traitement des échecs de création/rendu Win32.
+- Capture : vérification de la sélection du bitmap, du focus et des dimensions. Diagnostic UIA : refus d'invoquer sur une recherche tronquée.
+- OCR : délais par appel et par analyse, tâches simultanées bornées, validation des régions et remontée des erreurs de lecture du résultat.
+- Combat : verrou conservé quand l'engagement est désactivé ou que le résultat reste visible ; pas de nouveau clic sur placement ou HUD de tour détecté. Compte à rebours Échap calculé à partir d'une seule lecture du temps. Raccourcis de sorts indépendants de l'ordre du catalogue.
+- README aligné sur les fonctionnalités présentes ; validation réelle Windows en attente.
+
 ## 0.5.3
 - Routage des messages vers le HWND sous le point et diagnostic de classe.
 - SendInput hors VM avec consentement et restauration conditionnelle du curseur.
@@ -316,7 +325,7 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 - Quadrillage de vérification sur la barre originale.
 
 ## Invocation automatique expérimentale (main, après 0.12.4)
-- Sélection par clic dans la barre calibrée en combat, masque des invocations, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms.
+- Sélection par le raccourci de l'emplacement coché, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms. Calibration utilisée pour les miniatures et le quadrillage.
 - Détection du tour visuelle uniquement ; OCR du tour, confirmation de réussite, double calibration et passage automatique non implémentés.
 - Compilation et validation Windows non effectuées. Utilisation expérimentale uniquement.
 
