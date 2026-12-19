@@ -8,6 +8,8 @@ enum Action { Left, Right, Double }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode { Background }
 pub struct Diagnostic {
+    keyboard_confirm:Option<(isize,isize)>,
+    keyboard_valid:Option<(isize,isize)>,
     uia_name:String,
     uia_job:Option<std::sync::mpsc::Receiver<String>>,
     key_pending:Option<(Instant,isize,Method,bool,i32,i32)>,
@@ -18,10 +20,10 @@ pub struct Diagnostic {
     armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
+    fn default()->Self { Self {keyboard_confirm:None,keyboard_valid:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
-    pub fn cancel(&mut self) { self.armed=false; if self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
+    pub fn cancel(&mut self) { self.keyboard_confirm=None; self.armed=false; if self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn notice(&self)->Option<String> {
         if let Some((at,_,_,_,_,_))=self.key_pending {return Some(format!("TEST CLAVIER I dans {} s | F8",at.saturating_duration_since(Instant::now()).as_secs()+1));}
         if let Some((at,_,m,_,x,y,_))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
@@ -30,11 +32,13 @@ impl Diagnostic {
     pub fn marker(&self)->Option<(i32,i32)> {self.pending.map(|(_,_,_,_,x,y,_)|(x,y))}
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
         if let Some(job)=&self.uia_job {match job.try_recv(){Ok(line)=>{self.log.push(line);self.uia_job=None;},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.log.push("UIA : worker interrompu".into());self.uia_job=None;},_=>{}}}
+        if self.keyboard_valid.is_some_and(|(h,w)|target!=Some(h)||!keyboard_recipient_valid(h,w)){self.keyboard_valid=None;self.log.push("Clavier : validation expirée".into());}
+        if self.keyboard_confirm.is_some_and(|(h,w)|target!=Some(h)||!keyboard_recipient_valid(h,w)){self.keyboard_confirm=None;}
         let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
         if !selected || emergency() {self.armed=false;self.cancel();return;}
         if let Some((at,h,m,character,x,y))=self.key_pending {
             if target!=Some(h) {self.cancel();return;}
-            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m,character,x,y);self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
+            if Instant::now()>=at {self.key_pending=None;let result=inventory_key(h,m,character,x,y);if let Ok((_,w))=&result {if m==Method::Post && !character {self.keyboard_confirm=Some((h,*w));}}self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok(){"TOUCHE I EMISE".into()}else{"CLAVIER REFUSE - voir journal".into()}));self.log.push(result.map(|(line,_)|line).unwrap_or_else(|e|e));if self.log.len()>100 {self.log.remove(0);}}
             return;
         }
         if pressed && self.armed && self.pending.is_none() && (self.method!=Method::Physical || self.vm) {
@@ -61,7 +65,7 @@ impl Diagnostic {
         let frame=||egui::Frame::none().fill(panel).stroke(stroke).rounding(8.0).inner_margin(egui::Margin::same(14.0));
         self.mode=Mode::Background;
         if target.is_none() {self.cancel();}
-        let busy=self.pending.is_some() || self.key_pending.is_some() || self.uia_job.is_some();
+        let busy=self.pending.is_some() || self.key_pending.is_some() || self.uia_job.is_some() || self.keyboard_confirm.is_some();
         let enabled=target.is_some() && !busy;
         egui::ScrollArea::vertical().id_salt("input_diagnostic").show(ui,|ui|{
             frame().show(ui,|ui|{
@@ -132,11 +136,26 @@ impl Diagnostic {
             frame().show(ui,|ui|{
                 ui.set_width(ui.available_width());
                 ui.heading("03  Tests clavier");
-                ui.small("Touche I, délai 3 secondes. Recherche automatique du destinataire Chromium.");
+                ui.small("Fermez l'inventaire avant le test. Confirmez uniquement s'il s'ouvre.");
+                ui.label(egui::RichText::new(if self.keyboard_valid.is_some() {"Clavier validé"}else{"Clavier non validé"}).color(if self.keyboard_valid.is_some(){accent}else{amber}));
+                if let Some((h,w))=self.keyboard_confirm {
+                    ui.label("L'inventaire est-il ouvert ?");
+                    ui.horizontal_wrapped(|ui|{
+                        if ui.button("OK — fermer et valider").clicked(){
+                            self.keyboard_confirm=None;
+                            match close_inventory(h,w) {
+                                Ok(())=>{self.keyboard_valid=Some((h,w));self.log.push("Clavier validé par utilisateur ; fermeture I envoyée, réaction à vérifier".into());},
+                                Err(e)=>{self.keyboard_valid=None;self.log.push(e);}
+                            }
+                        }
+                        if ui.button("Non").clicked(){self.keyboard_confirm=None;self.keyboard_valid=None;self.log.push("Clavier : test non validé".into());}
+                    });
+                }
                 ui.horizontal_wrapped(|ui|{
                     for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {
                         if ui.add_enabled(enabled && self.key_pending.is_none(),egui::Button::new(label)).clicked(){
                             self.armed=false;
+                            self.keyboard_valid=None;
                             if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}
                         }
                     }
@@ -252,7 +271,7 @@ fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,mode:Mode)->Result<String,
 fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,_:Mode)->Result<String,String>{execute(h,m,a,x,y,false)}
 
 #[cfg(windows)]
-fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<String,String>{
+fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<(String,isize),String>{
     use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
     unsafe {
         let h=target as HWND;
@@ -308,11 +327,11 @@ fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<
             if method==Method::Post {if PostMessageW(recipient,msg,vk,lp)==0{return Err(format!("Clavier I : PostMessage événement {msg:#x}, erreur {} ; {detail}",GetLastError()));}}
             else {let mut result=0usize;if SendMessageTimeoutW(recipient,msg,vk,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0{return Err(format!("Clavier I : SendMessage événement {msg:#x}, erreur {} ; {detail}",GetLastError()));}}
         }
-        Ok(format!("Clavier I {:?}, WM_CHAR={character} : messages transmis ; {detail} ; réaction à vérifier",method))
+        Ok((format!("Clavier I {:?}, WM_CHAR={character} : messages transmis ; {detail} ; réaction à vérifier",method),recipient as isize))
     }
 }
 #[cfg(not(windows))]
-fn inventory_key(_:isize,_:Method,_:bool,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
+fn inventory_key(_:isize,_:Method,_:bool,_:i32,_:i32)->Result<(String,isize),String>{Err("Windows requis".into())}
 
 fn start_uia(h:isize,name:String,invoke:bool)->std::sync::mpsc::Receiver<String>{
     let (tx,rx)=std::sync::mpsc::channel();
@@ -362,3 +381,26 @@ if ($env:OSA_INVOKE -eq '1') {
 }
 #[cfg(not(windows))]
 fn run_uia(_:isize,_:&str,_:bool)->String{"Windows requis".into()}
+
+#[cfg(windows)]
+fn keyboard_recipient_valid(h:isize,w:isize)->bool {
+ use windows_sys::Win32::UI::WindowsAndMessaging::*;
+ unsafe {IsWindow(h as _)!=0 && IsWindow(w as _)!=0 && GetAncestor(w as _,GA_ROOT)==h as _ && IsWindowVisible(w as _)!=0 && IsIconic(h as _)==0}
+}
+#[cfg(not(windows))]
+fn keyboard_recipient_valid(_:isize,_:isize)->bool{false}
+#[cfg(windows)]
+fn close_inventory(h:isize,w:isize)->Result<(),String>{
+ use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
+ if !keyboard_recipient_valid(h,w)||emergency(){return Err("Clavier : fermeture annulée, cible invalide".into());}
+ unsafe {
+  let vk=0x49usize;
+  let down=(1u32|(MapVirtualKeyW(vk as u32,0)<<16)) as LPARAM;
+  let up=((down as u32)|0xc0000000) as i32 as LPARAM;
+  if PostMessageW(w as _,WM_KEYDOWN,vk,down)==0{return Err(format!("Fermeture I : erreur {}",GetLastError()));}
+  if PostMessageW(w as _,WM_KEYUP,vk,up)==0{return Err(format!("Relâchement I : erreur {}",GetLastError()));}
+ }
+ Ok(())
+}
+#[cfg(not(windows))]
+fn close_inventory(_:isize,_:isize)->Result<(),String>{Err("Windows requis".into())}
