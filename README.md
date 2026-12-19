@@ -156,3 +156,5 @@ Version 0.10.4 : détection du bandeau entier par composantes chromatiques conne
 Version 0.10.5 : tableau des XP proposées par les deux lectures OCR, y compris les candidats non confirmés.
 
 Version 0.11.0 : détection directe expérimentale des monstres noirs, rectangles et test de clic unique SendMessage depuis Farming. OCR conservé.
+
+Version 0.11.1 : compteur permanent dans le bandeau et interrupteur d’engagement à clic unique, désarmé après émission.
