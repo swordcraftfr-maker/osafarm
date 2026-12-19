@@ -36,7 +36,7 @@ impl Worker {
                                 last_seen=Instant::now();
                                 tracked=Some(match tracked {
                                     Some(old) if (old.0-next.0).abs()<=6 && (old.1-next.1).abs()<=6 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,
-                                    Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>(next.0,next.1,next.2.min(old.2+8),next.3.min(old.3+8)),
+                                    Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>{let w=next.2.min(old.2+8);let h=(w as f64/vision::PANEL_RATIO).round() as i32;(next.0+(next.2-w)/2,next.1+(next.3-h)/2,w,h)},
                                     _=>next
                                 });
                             }else if last_seen.elapsed()>Duration::from_millis(450){tracked=None;}
