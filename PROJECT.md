@@ -26,3 +26,6 @@ Gestion multi-session dans src/session.rs, captures independantes, personnage is
 
 ## Etat v0.4.1
 Ergonomie des sessions : cartes cliquables, indicateurs dessines, creation explicite, confirmation de fermeture. Isolation inchangee. Compilation a confirmer.
+
+## Etat v0.4.2
+Commandes natives de capture sur overlay BGRA/DWM, sans activation de la fenetre de commande. Routage vers la session proprietaire. Compilation et comportement des clics a verifier.
