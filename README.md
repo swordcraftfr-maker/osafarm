@@ -76,3 +76,5 @@ Version 0.7.0 : détection expérimentale du panneau Caractéristiques par coule
 Version 0.7.1 : test dédié Vision/OCR, ouverture C après activation du jeu et validation clavier, contour expérimental avec proportions de référence. Compilation à confirmer.
 
 Version 0.7.2 : recherche de régions bleues connexes, contour candidat orange 4 px. Validation réelle à effectuer.
+
+Version 0.7.3 : capture écran de la zone client active pour diagnostiquer le décalage GDI. Les overlays peuvent apparaître dans la capture. Validation Windows requise.
