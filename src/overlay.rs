@@ -1,9 +1,9 @@
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
-    pub struct Outline { bars: [HWND; 4] }
+    pub struct Outline { bars: [HWND; 5] }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 4] } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 5] } }
     }
     impl Outline {
         pub fn hide(&mut self) {
@@ -18,7 +18,9 @@ mod platform {
                 let w=r.right-r.left; let t=r.bottom-r.top;
                 if w<8 || t<8 { self.hide(); return; }
                 let class: Vec<u16> = "STATIC".encode_utf16().chain(Some(0)).collect();
-                let positions=[(r.left,r.top,w,3),(r.left,r.bottom-3,w,3),(r.left,r.top,3,t),(r.right-3,r.top,3,t)];
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,156,32)];
+                let mut cursor: POINT = std::mem::zeroed();
+                let cursor_ok = GetCursorPos(&mut cursor)!=0;
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     if self.bars[i].is_null() {
                         self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW, class.as_ptr(), std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
@@ -26,14 +28,34 @@ mod platform {
                         SetLayeredWindowAttributes(self.bars[i],0,255,LWA_ALPHA);
                     }
                     let bar=self.bars[i];
+                    if i==4 && (w<180 || t<80 || (cursor_ok && cursor.x>=x-8 && cursor.x<x+w+8 && cursor.y>=y-8 && cursor.y<y+t+8)) {
+                        ShowWindow(bar, SW_HIDE);
+                        continue;
+                    }
                     SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW);
                     let dc=GetDC(bar);
                     if !dc.is_null() {
-                        let brush=CreateSolidBrush(0x000000ff);
+                        let brush=CreateSolidBrush(if i==4 { 0x001f1510 } else { 0x00b0d948 });
                         if !brush.is_null() {
                             let rect=RECT{left:0,top:0,right:w,bottom:t};
                             FillRect(dc,&rect,brush);
                             DeleteObject(brush);
+                        }
+                        if i==4 {
+                            let accent=CreateSolidBrush(0x00b0d948);
+                            if !accent.is_null() {
+                                let mark=RECT{left:0,top:0,right:4,bottom:t};
+                                FillRect(dc,&mark,accent);
+                                let diamond=[POINT{x:18,y:7},POINT{x:27,y:16},POINT{x:18,y:25},POINT{x:9,y:16}];
+                                let old=SelectObject(dc,accent);
+                                Polygon(dc,diamond.as_ptr(),4);
+                                SelectObject(dc,old);
+                                DeleteObject(accent);
+                            }
+                            SetBkMode(dc,TRANSPARENT as i32);
+                            SetTextColor(dc,0x00f7ede5);
+                            let text: Vec<u16>="OSAFARM".encode_utf16().collect();
+                            TextOutW(dc,36,8,text.as_ptr(),text.len() as i32);
                         }
                         ReleaseDC(bar,dc);
                     }
