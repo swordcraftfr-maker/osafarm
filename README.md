@@ -136,3 +136,5 @@ Version 0.9.4 : Combat auto démarre la session si nécessaire ; commande de dia
 Version 0.9.5 : réaffichage de la validation clavier tant que la demande farming reste active ; test I explicite.
 
 Version 0.9.6 : pression Z temporisée à 80 ms, attente visuelle 1,2 s et diagnostic explicite si aucun bandeau reconnu.
+
+Version 0.9.7 : analyse des groupes, rectangles temporaires sur les lignes niveau/XP, meilleur en jaune, autres fiables en turquoise, lectures partielles en orange.
