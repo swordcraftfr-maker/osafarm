@@ -1,7 +1,7 @@
 use eframe::egui;
 #[derive(Debug)]
 pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
-fn dark(c:egui::Color32)->bool {c.r()<55&&c.g()<55&&c.b()<85&&c.b()>c.r().saturating_add(5)}
+fn dark(c:egui::Color32)->bool {c.r()<75&&c.g()<75&&c.b()<105&&c.b()>=c.r().saturating_add(3)&&c.r().abs_diff(c.g())<22}
 fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize)>{
  let (w,h)=(image.size[0],image.size[1]);
  let mut candidates=Vec::new();
@@ -11,7 +11,7 @@ fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize)>{
    if !dark(image.pixels[y*w+x]){x+=1;continue;}
    let left=x;while x<w&&dark(image.pixels[y*w+x]){x+=1;}
    let width=x-left;
-   if width<85||width>320{continue;}
+   if width<65||width>360{continue;}
    let mid=left+width/2;
    if dark(image.pixels[(y-6)*w+mid])||!dark(image.pixels[(y+6)*w+mid]){continue;}
    if candidates.iter().any(|&(a,b,_):&(usize,usize,usize)|a.abs_diff(left)<15&&b.abs_diff(y)<15){continue;}
