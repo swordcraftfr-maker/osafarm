@@ -114,3 +114,5 @@ Remplace le provisionnement v0.8.4 par une recherche locale puis installation wi
 Version 0.8.6 : pictogrammes élémentaires originaux antialiasés, démarrage possible sans OCR et recherche supplémentaire via PATH. Validation Windows requise.
 
 Version 0.8.7 : pictogrammes terre (montagne), air (vent) et sagesse (cerveau). Validation Windows requise.
+
+Version 0.8.8 : test Vision et OCR déclenche la même actualisation que Personnage, avec rectangle de diagnostic ; seconde lecture des chiffres isolés ou illisibles (PSM 10), désaccord signalé comme inconnu.
