@@ -239,3 +239,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.10.0
 - OCR numérique normalisé et diagnostic graphique des groupes.
+
+## 0.10.1
+- Découpage proportionnel des deux lignes complètes et extraction numérique après OCR.
