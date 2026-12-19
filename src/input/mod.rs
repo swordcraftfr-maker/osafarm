@@ -473,3 +473,44 @@ pub fn click_monster(h:isize,x:i32,y:i32)->Result<String,String>{if !game_active
 pub fn calibration_click()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState; GetAsyncKeyState(0x11)<0 && GetAsyncKeyState(0x01)<0}}
 #[cfg(not(windows))]
 pub fn calibration_click()->bool {false}
+
+impl Diagnostic {
+ pub fn spell_shortcut(&self,h:isize,key:&str)->Result<(),String>{
+  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Clavier non validé")?;
+  spell_shortcut_impl(h,w,key)
+ }
+}
+#[cfg(windows)]
+fn spell_shortcut_impl(h:isize,w:isize,key:&str)->Result<(),String>{
+ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+ let mut ctrl=false;
+ let mut shift=false;
+ let mut alt=false;
+ let mut vk=None;
+ for part in key.split('+').map(str::trim){
+  match part.to_ascii_lowercase().as_str(){
+   "ctrl"|"control"=>ctrl=true,"shift"|"maj"=>shift=true,"alt"=>alt=true,
+   _=>{
+    if vk.is_some(){return Err("Raccourci ambigu".into());}
+    let mut chars=part.chars();
+    let ch=chars.next().ok_or("Raccourci vide")?;
+    if chars.next().is_some()||ch as u32>65535{return Err("Raccourci non pris en charge".into());}
+    let code=unsafe{VkKeyScanW(ch as u16)};
+    if code == -1{return Err("Touche inconnue pour le clavier Windows".into());}
+    let code=code as u16;
+    vk=Some(code&255);shift|=code&256!=0;ctrl|=code&512!=0;alt|=code&1024!=0;
+   }
+  }
+ }
+ let vk=vk.ok_or("Touche manquante")?;
+ if !game_active(h)||!keyboard_recipient_valid(h,w)||emergency(){return Err("Jeu inactif ou F8".into());}
+ unsafe {
+  let mut keys=Vec::new();
+  if ctrl{keys.push(0x11u16);}if shift{keys.push(0x10);}if alt{keys.push(0x12);}keys.push(vk);
+  for &k in &keys{if !game_active(h)||emergency(){for &release in keys.iter().rev(){keybd_event(release as u8,0,KEYEVENTF_KEYUP,0);}return Err("Entrée annulée".into());}keybd_event(k as u8,0,0,0);}
+  for &k in keys.iter().rev(){keybd_event(k as u8,0,KEYEVENTF_KEYUP,0);}
+ }
+ Ok(())
+}
+#[cfg(not(windows))]
+fn spell_shortcut_impl(_:isize,_:isize,_:&str)->Result<(),String>{Err("Windows requis".into())}
