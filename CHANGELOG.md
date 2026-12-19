@@ -197,3 +197,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.8
 - Test OCR partagé et seconde lecture des chiffres isolés.
+
+## 0.8.9
+- Recalibrage proportionnel des zones numériques et normalisation des glyphes.
