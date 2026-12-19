@@ -63,6 +63,7 @@ pub struct Character {
 pub struct Session {
     elapsed: Duration,
     started: Option<Instant>,
+    pub input: crate::input::Diagnostic,
     pub id: u64,
     pub target: Option<isize>,
     pub character: Character,
@@ -75,7 +76,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -89,9 +90,10 @@ impl Session {
     pub fn start(&mut self) {
         if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
-    pub fn pause(&mut self) { if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
-    pub fn stop(&mut self) { self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn pause(&mut self) { self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
+    pub fn stop(&mut self) { self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn tick(&mut self, selected:bool) {
+        self.input.tick(self.target,selected);
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
