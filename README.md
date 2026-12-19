@@ -10,3 +10,5 @@ Capture GDI en arriere-plan sans apercu, diagnostic FPS et latence, overlay BGRA
 
 ## Mode isole
 Installer le jeu et OsaFarm dans une VM Windows compatible. Le clic physique de test exige que la fenetre cible soit active dans la session. Ne pas utiliser ce mode sur l'hote si vous souhaitez conserver votre souris.
+
+Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
