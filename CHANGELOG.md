@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+- Ciblage souris par raccourci ² ou F9 après armement.
+- Cercle de ciblage transparent pendant le compte à rebours.
+
+
 ## 0.5.1
 - Compte à rebours et résultat API sur overlay.
 - Diagnostic Win32 et validation des fenêtres enfants.
