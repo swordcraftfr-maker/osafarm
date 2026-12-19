@@ -128,3 +128,5 @@ Version 0.9.0 : bouton Combat auto en mode observation, envoi Z et lecture nivea
 Version 0.9.1 : demande Combat auto conservée pendant une perte de focus ou de validation clavier ; reprise par nouvelle observation. Pause manuelle, arrêt, F8 ou second clic annulent la demande. Observation uniquement.
 
 Version 0.9.2 : HUD compact trois colonnes, état farming et clavier intégrés, bouton contextuel. Validation visuelle Windows requise.
+
+Version 0.9.3 : tiny-skia 0.11.4 pour les surfaces vectorielles du HUD ; texte GDI et fenêtres Win32 conservés. Validation Windows requise.
