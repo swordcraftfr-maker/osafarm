@@ -154,3 +154,6 @@ HUD natif GDI en grille, pictogrammes dessinés sans dépendance ; zones OCR él
 
 ## Etat v0.8.3
 Commande HUD sans activation, actualisation uniquement jeu actif et sans OCR en cours. Pictogrammes via polices système ; rendu et correspondance des glyphes à vérifier.
+
+## Etat v0.8.4
+Runtime OCR local versionné, provisionnement automatique par PowerShell, modèle figé, chemin absolu au dépôt de compilation. Pas de binaire distribué dans Git ; installation NSIS et compilation non validées. Les DLL locales ne sont pas individuellement contrôlées.
