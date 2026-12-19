@@ -17,6 +17,7 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
 ## Fiabilité des sessions (après 0.12.4)
+- Validation du sol d’invocation : le rayon relatif 0,78 reste strict au cœur ; jusqu’au rayon 0,98, au moins 94 % des pixels doivent correspondre au sol, sans bleu préalable. Le bleu intérieur après sélection et le voisinage isométrique restent exigés. En cas de rejet, le diagnostic sépare cœur, bord et aperçu préexistant.
 - Invocation : le différentiel avant/après valide l'aperçu et la case avant le clic (première analyse après 180 ms, décision finale au premier échantillon à partir de 900 ms). Pas de répétition aveugle si le raccourci ne produit pas de zone ; la consommation de PA et l'apparition de l'invocation restent à confirmer sur des captures réelles.
 - Placement : F1 reste borné à trois tentatives. Le suivi d'envoi ne se termine que sur un tour actif stable ou à la réinitialisation du combat ; un placement toujours visible après le plafond est signalé séparément et une seule fois.
 - Analyse des groupes : la décision d'envoyer Z repose sur la dernière observation explicite d'une carte hors combat ; une capture réussie n'est pas à elle seule une preuve. Sur une perte de cette preuve pendant le maintien, la demande est annulée sans relance.

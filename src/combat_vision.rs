@@ -43,6 +43,8 @@ const TILE_SIZE_TOLERANCE: f32 = 0.16;
 // Ignore the antialiased rim; require every pixel in the inner diamond.
 const TILE_INTERIOR: f32 = 0.90;
 const FLOOR_INTERIOR: f32 = 0.98;
+const FLOOR_CORE: f32 = 0.78;
+const FLOOR_MIN_PERCENT: usize = 94;
 
 #[derive(Clone, Copy)]
 struct Bounds {
@@ -347,28 +349,40 @@ fn grid_offset_matches(y_scale: f32, a: Bounds, b: Bounds, (gx, gy): (f32, f32))
         && (dy - gy).abs() <= GRID_TOLERANCE
 }
 
-fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result<(), &'static str> {
+fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result<(), String> {
     let [w, h] = after.size;
     if tile.left == 0 || tile.top == 0 || tile.right + 1 == w || tile.bottom + 1 == h {
-        return Err("edge");
+        return Err("edge".into());
     }
     let (cx, cy) = tile.center();
     let (rx, ry) = (
         (tile.width() - 1) as f32 / 2.0,
         (tile.height() - 1) as f32 / 2.0,
     );
+    let (mut floor_pixels,mut inspected,mut core_misses,mut prior_blue,mut preview_misses)=(0,0,0,0,0);
     for y in tile.top..=tile.bottom {
         for x in tile.left..=tile.right {
             let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
             let p = y * w + x;
-            if radius <= FLOOR_INTERIOR && !floor(before.pixels[p]) {
-                return Err("before_not_floor");
+            if radius <= FLOOR_INTERIOR {
+                inspected+=1;
+                let is_floor=floor(before.pixels[p]);
+                floor_pixels+=usize::from(is_floor);
+                core_misses+=usize::from(radius<=FLOOR_CORE && !is_floor);
+                prior_blue+=usize::from(blue(before.pixels[p]));
             }
             if radius <= TILE_INTERIOR && !blue(after.pixels[p]) {
-                return Err("after_not_blue");
+                preview_misses+=1;
             }
         }
     }
+    // A small amount of texture at the outline is normal. Never relax the
+    // core or accept an already painted preview as a newly selected spell.
+    if prior_blue>0 || core_misses>0 || floor_pixels*100<inspected*FLOOR_MIN_PERCENT {
+        let center=before.pixels[cy.round() as usize*w+cx.round() as usize];
+        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} center_rgb={},{},{}",center.r(),center.g(),center.b()));
+    }
+    if preview_misses>0 {return Err("after_not_blue".into());}
     Ok(())
 }
 
@@ -629,6 +643,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn accepts_sparse_floor_rim_noise_but_not_core_obstacles_or_stale_blue() {
+        let (before, after)=invocation_frames();
+        let mut textured=before.clone();
+        for (x,y) in [(615,360),(640,348),(665,360),(640,372),(630,352)] {
+            textured.pixels[y*1280+x]=STONE;
+        }
+        assert_eq!(summon_target(&textured,&after),Some((640,360)));
+        for (x,y) in [(640,360),(633,359)] {textured.pixels[y*1280+x]=STONE;}
+        assert_eq!(summon_target(&textured,&after),Some((671,376)));
+        let mut stale=String::new();
+        assert_eq!(super::summon_target(&after,&after,|s|stale=s.to_owned()),None);
+        assert!(stale.contains("before_blue=") && stale.contains("center_rgb=66,85,162"));
+    }
+
+    #[test]
     fn refuses_single_unconfirmed_diamond_and_inconsistent_images() {
         let before = ColorImage::new([1280, 720], FLOOR);
         let mut after = before.clone();
@@ -671,16 +700,16 @@ pub fn summon_target(
         let (x, y) = tile.center();
         let center = (x.round() as i32, y.round() as i32);
         let (reason, detail) = if let Some(reason) = rejection {
-            (reason, "")
+            (reason, String::new())
         } else if !tiles.iter().any(|&other| grid_neighbors(after.size, tile, other)) {
-            ("no_neighbor", "")
+            ("no_neighbor", String::new())
         } else if let Err(detail) = free_diamond(before, after, tile) {
             ("free_diamond=false", detail)
         } else {
             if best.is_none_or(|previous| rank(center) < rank(previous)) {
                 best = Some(center);
             }
-            ("eligible", "")
+            ("eligible", String::new())
         };
         let _ = write!(report, " [{:.1},{:.1} {}x{} aspect={:.2} fill={:.2} {reason}",
             x, y, tile.width(), tile.height(), tile.aspect(), tile.fill());

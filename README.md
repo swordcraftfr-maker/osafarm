@@ -22,6 +22,8 @@ Pour un F1 lent, comparez `ACTION F1` avec `F1 PHASE_CHANGED` (tour actif observ
 
 Pour un sort muet, comparez `INVOCATION SELECT`, `INVOCATION SCAN` et `INVOCATION TARGET` ou `INVOCATION NO TARGET`. La recherche peut cliquer une case confirmée dès la première capture exploitable après 180 ms ; elle continue jusqu’à la capture suivant 900 ms si aucune case n’est confirmée. Un clic transmis ne confirme pas l’apparition de la créature.
 
+Si `INVOCATION SCAN` indique `before_not_floor`, `floor` donne le nombre de pixels de sol reconnus sur le nombre inspecté, `core_misses` les défauts dans le cœur, `before_blue` le bleu déjà visible avant la sélection et `center_rgb` la teinte centrale avant le sort. De petites irrégularités limitées au bord sont permises, pas un cœur masqué ni un aperçu déjà bleu.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
