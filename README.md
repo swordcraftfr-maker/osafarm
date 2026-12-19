@@ -116,3 +116,5 @@ Version 0.8.6 : pictogrammes élémentaires originaux antialiasés, démarrage p
 Version 0.8.7 : pictogrammes terre (montagne), air (vent) et sagesse (cerveau). Validation Windows requise.
 
 Version 0.8.8 : test Vision et OCR déclenche la même actualisation que Personnage, avec rectangle de diagnostic ; seconde lecture des chiffres isolés ou illisibles (PSM 10), désaccord signalé comme inconnu.
+
+Version 0.8.9 : zones OCR recalibrées sur panneau 462 × 792, valeurs espacées de 113 px à cette échelle, recadrage des glyphes et agrandissement adaptatif. Validation Windows requise.
