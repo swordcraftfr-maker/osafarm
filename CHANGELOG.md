@@ -1,6 +1,10 @@
 # Changelog
 
-## Non publié (sur 0.12.4)
+## 0.12.5
+
+- Combat : état de session, configuration et diagnostic comparatif du terrain et de la grille sans clic, avec indication de la cible simulée.
+- Invocation : prise en charge du zoom et des damiers de luminosité variable, conservation temporaire de la sélection pendant une animation, refus des références périmées ou redimensionnées.
+- Sept tests supplémentaires. Cargo.lock est versionné pour reproduire les versions des dépendances.
 
 - Diagnostic d’invocation : capture figée avec centres des losanges candidats, sans clic ni sélection automatique de sort. L’automatisation reste en pause.
 - Invocation : sur un sol hors palette, le motif peut être confirmé par deux voisins sur des axes différents et par un changement de couleur cohérent dans le losange. Aucun changement à l’envoi du clic.

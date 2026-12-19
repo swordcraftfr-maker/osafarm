@@ -373,7 +373,21 @@ fn grid_scales([w, h]: [usize; 2], tile: Bounds) -> impl Iterator<Item = f32> {
 }
 
 fn tile_rejection(size: [usize; 2], tile: Bounds) -> Option<&'static str> {
-    if !geo::in_width_range(size[0], tile.width(), geo::TILE_W) {
+    tile_shape_rejection(size, tile, geo::TILE_W)
+}
+
+// The spell grid may fill most of the viewport at high zoom. Keep the
+// original placement limits so a larger preview never authorizes F1.
+fn summon_rejection(size: [usize; 2], tile: Bounds) -> Option<&'static str> {
+    tile_shape_rejection(size, tile, [geo::TILE_W[0], 320])
+}
+
+fn tile_shape_rejection(
+    size: [usize; 2],
+    tile: Bounds,
+    widths: [usize; 2],
+) -> Option<&'static str> {
+    if !geo::in_width_range(size[0], tile.width(), widths) {
         Some("width_out_of_range")
     } else if grid_scales(size, tile).next().is_none() {
         Some("aspect")
@@ -408,6 +422,44 @@ fn center_color(image:&ColorImage,tile:Bounds)->Color32 {
     image.pixels[y.round() as usize*image.size[0]+x.round() as usize]
 }
 
+// A checkerboard changes brightness between adjacent cells. Compare
+// channel differences as well as brightness, on both sides of selection.
+fn same_shade(a: Color32, b: Color32) -> bool {
+    let [r, g, blue] = rgb_delta(a, b);
+    color_distance(a, b) <= 48 && r.max(g).max(blue) - r.min(g).min(blue) <= 6
+}
+
+fn matching_grid(
+    before: &ColorImage,
+    after: &ColorImage,
+    tile: Bounds,
+    neighbors: &[Bounds],
+) -> bool {
+    let (cx, cy) = tile.center();
+    let a = center_color(before, tile);
+    let b = center_color(after, tile);
+    grid_scales(after.size, tile).any(|scale| {
+        let mut axes = [false; 2];
+        for &other in neighbors {
+            if !grid_offset_matches(scale, tile, other, (GRID_X, GRID_Y)) {
+                continue;
+            }
+            let old = center_color(before, other);
+            let new = center_color(after, other);
+            if !resembles_summon_blue(old)
+                && resembles_summon_blue(new)
+                && color_distance(old, new) >= 18
+                && same_shade(a, old)
+                && same_shade(b, new)
+            {
+                let (x, y) = other.center();
+                axes[usize::from((x > cx) == (y > cy))] = true;
+            }
+        }
+        axes == [true, true]
+    })
+}
+
 fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors:&[Bounds]) -> Result<(), String> {
     let [w, h] = after.size;
     if tile.left == 0 || tile.top == 0 || tile.right + 1 == w || tile.bottom + 1 == h {
@@ -432,6 +484,10 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
         }
         axes.into_iter().all(|found| found)
     });
+    let shaded_grid = !floor(center) && center.r().max(center.g()).max(center.b()) >= 48
+        && center.g().saturating_sub(center.r()) <= 100
+        && matching_grid(before, after, tile, neighbors);
+    let (mut shaded, mut shaded_core_misses) = (0, 0);
     let (mut floor_pixels,mut inspected,mut core_misses,mut prior_blue,mut preview_misses)=(0,0,0,0,0);
     let (mut similar,mut irregular_core,mut preview_area,mut preview_core_misses)=(0,0,0,0);
     let (mut transition_pixels, mut transition_core_misses) = (0, 0);
@@ -452,6 +508,14 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
                 let transition = olive_movement_transition(before.pixels[p], after.pixels[p]);
                 transition_pixels += usize::from(transition);
                 transition_core_misses += usize::from(radius <= FLOOR_CORE && !transition);
+                if shaded_grid {
+                    let old = before.pixels[p];
+                    let new = after.pixels[p];
+                    let consistent = same_shade(center, old) && resembles_summon_blue(new)
+                        && color_distance(old, new) >= 18 && color_distance(after_center, new) <= 48;
+                    shaded += usize::from(consistent);
+                    shaded_core_misses += usize::from(radius <= FLOOR_CORE && !consistent);
+                }
                 if grid_has_both_axes {
                     let a = before.pixels[p];
                     let b = after.pixels[p];
@@ -486,9 +550,11 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
     let patterned_floor = !floor(center) && center.g().saturating_sub(center.r()) <= 100
         && grid_has_both_axes && coherent_core_misses == 0
         && coherent * 100 >= inspected * FLOOR_MIN_PERCENT;
-    if prior_blue>0 || (!known_floor && !like_floor && !transition_floor && !patterned_floor) {
+    let shaded_floor = shaded_grid && shaded_core_misses == 0
+        && shaded * 100 >= inspected * FLOOR_MIN_PERCENT;
+    if prior_blue>0 || (!known_floor && !like_floor && !transition_floor && !patterned_floor && !shaded_floor) {
         let target = center_color(after, tile);
-        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} transition={transition_pixels}/{inspected} transition_core_misses={transition_core_misses} grid_axes={grid_has_both_axes} coherent={coherent}/{inspected} coherent_core_misses={coherent_core_misses} center_rgb={},{},{} after_rgb={},{},{}",center.r(),center.g(),center.b(),target.r(),target.g(),target.b()));
+        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} transition={transition_pixels}/{inspected} transition_core_misses={transition_core_misses} shade={shaded}/{inspected} grid_axes={grid_has_both_axes} coherent={coherent}/{inspected} coherent_core_misses={coherent_core_misses} center_rgb={},{},{} after_rgb={},{},{}",center.r(),center.g(),center.b(),target.r(),target.g(),target.b()));
     }
     if preview_core_misses>0 || preview_misses*100>preview_area*4 {
         return Err(format!("after_not_blue misses={preview_misses}/{preview_area} core_misses={preview_core_misses}"));
@@ -785,6 +851,42 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn zoomed_preview_does_not_expand_placement_detection() {
+        let before = ColorImage::new([511, 404], FLOOR);
+        let mut after = before.clone();
+        for p in [(278, 139), (216, 170), (340, 170)] {
+            diamond(&mut after, p, 54, 27, BLUE);
+        }
+        assert!(!placement_zone(&after));
+        assert_eq!(super::summon_preview_centers(&after).len(), 3);
+        assert_eq!(summon_target(&before, &after), Some((216, 170)));
+    }
+
+    #[test]
+    fn shaded_checkerboard_needs_two_changed_axes_and_an_intact_core() {
+        let mut before = ColorImage::new([1280, 720], Color32::from_rgb(125, 103, 70));
+        for p in [(609, 344), (671, 344)] {
+            diamond(&mut before, p, 27, 13, Color32::from_rgb(160, 138, 105));
+        }
+        let mut after = before.clone();
+        for p in [(640, 360), (609, 344), (671, 344)] {
+            diamond(&mut after, p, 27, 13, Color32::from_rgb(89, 100, 128));
+        }
+        assert_eq!(summon_target(&before, &after), Some((640, 360)));
+        let mut blocked = before.clone();
+        blocked.pixels[360 * 1280 + 5 + 640] = STONE;
+        assert_eq!(summon_target(&blocked, &after), None);
+        diamond(
+            &mut before,
+            (609, 344),
+            27,
+            13,
+            Color32::from_rgb(89, 100, 128),
+        );
+        assert_eq!(summon_target(&before, &after), None);
+    }
+
+    #[test]
     fn recognizes_grid_pattern_without_matching_the_initial_color() {
         let blue = Color32::from_rgb(89, 100, 128);
         let mut before = ColorImage::new([1280,720], Color32::BLACK);
@@ -924,7 +1026,7 @@ pub fn summon_preview_centers(image: &ColorImage) -> Vec<(i32, i32)> {
     if !valid(image) { return Vec::new(); }
     let [w, h] = image.size;
     let tiles: Vec<_> = components(image, resembles_summon_blue).filter(|&tile| {
-        if tile_rejection(image.size, tile).is_some() || tile.left == 0 || tile.top == 0
+        if summon_rejection(image.size, tile).is_some() || tile.left == 0 || tile.top == 0
             || tile.right + 1 == w || tile.bottom + 1 == h {
             return false;
         }
@@ -962,7 +1064,7 @@ pub fn summon_target(
     }
     let [w, h] = after.size;
     let components: Vec<_> = components(after, resembles_summon_blue)
-        .map(|tile| (tile, tile_rejection(after.size, tile)))
+        .map(|tile| (tile, summon_rejection(after.size, tile)))
         .collect();
     // A painted but occupied tile is still grid evidence. Check occupancy
     // only after finding neighbors, and only on the candidate to click.

@@ -4,7 +4,15 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
-## Etat v0.3.4
+## Version 0.12.5 — ciblage et diagnostic
+
+- La page Combat affiche la phase, l’engagement et le nombre de sorts cochés. Le diagnostic avant/après consomme sa référence après comparaison. Une image seule ne permet pas de confirmer une cible.
+- La largeur maximale des losanges d’invocation passe à 25 % de la zone capturée. La détection du placement garde ses propres bornes. Le filtre supplémentaire compare les écarts entre canaux sur deux axes avant et après le sort, pour des cases de luminosité différente.
+- Une animation sans bouton ni grille peut conserver la référence pendant moins de 900 ms. Un bouton inactif annule la sélection. Une référence de plus de 1,5 s ou des dimensions différentes interdisent le clic.
+- Rejeu local du recadrage 511 × 404 après sélection : 11 centres détectés contre zéro initialement, aucun au centre du personnage. Le recadrage ne représente pas nécessairement la taille de la fenêtre complète. Aucune image réelle avant sélection pour cette scène.
+- Vérification sous Linux : 73 tests, contrôle croisé Windows GNU x64 et Clippy (avertissements). Formatage global non conforme à rustfmt. Aucun lancement du client Windows. À contrôler en VM : deux zones, plusieurs zooms, masquage du bouton et réception du clic.
+
+## Historique v0.3.4
 Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide visuellement en v0.3.2 selon utilisateur. Panneau Session avec icones vectorielles, commandes colorees et etat de session. Compilation v0.3.3 confirmee par utilisateur avec avertissement f32. v0.3.4 compacte le panneau et corrige cet avertissement, compilation non verifiee. OCR non implemente.
 
 ## Priorites

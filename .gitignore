@@ -7,4 +7,3 @@
 *.log
 
 /runtime/ocr/
-/Cargo.lock

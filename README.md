@@ -1,18 +1,27 @@
-# OsaFarm 0.12.4
+# OsaFarm 0.12.5
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
 ## Installation
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
 
-## État actuel (main, après 0.12.4)
+## Tester une zone dans Combat
+
+1. Affiche le terrain sans sort sélectionné et clique sur **1 · Capturer le terrain**. La session se met en pause et désarme l’engagement.
+2. Sélectionne une invocation dans le jeu, sans changer de fenêtre cible, de caméra ni de zoom. Clique sur **2 · Comparer la grille**.
+3. Les repères blancs montrent les candidats visuels. Le repère vert indique le centre choisi par le même calcul que le ciblage automatique. Aucune commande de sort ou de ciblage n’est envoyée par ce test. Si les dimensions changent, recommence les deux captures.
+4. Ferme l’aperçu. Pour reprendre, redémarre la session puis réarme l’engagement.
+
+**Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
+
+## État actuel (0.12.5)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
 
 Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie demande une victoire confirmée ou quatre captures successives sans ces signaux, hors chargement et écran de résultat. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures de la même phase (cadence cible de 250 ms) autorisent F1 en placement ou un sort sur « FIN DE TOUR » ; F1 est limité à trois tentatives espacées d’au moins 750 ms par combat. « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
 
-Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d'un losange bleu aligné avec la grille, sur un sol clair non occupé avant sélection. Une interruption visible du losange ou un sol masqué annule cette case. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
+Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d'un losange bleu aligné avec la grille, sur un sol reconnu ou corroboré par la grille avant sélection. Une interruption visible du losange ou un sol masqué annule cette case. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
 
 L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z. Si la carte n’est plus confirmée pendant le maintien, la demande s’arrête et Z n’est pas renvoyé automatiquement.
 
