@@ -193,3 +193,6 @@ Migration graphique progressive : tiny-skia pour les cartes et boutons du HUD, G
 
 ## Etat v0.9.4
 Commande farming commune HUD et diagnostic ; démarrage explicite de la session sur demande. Cause exacte du défaut HUD non confirmée.
+
+## Etat v0.9.5
+Suppression du verrou de présentation unique du dialogue clavier pendant le farming. Validation I toujours requise.
