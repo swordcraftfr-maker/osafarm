@@ -81,3 +81,26 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  groups.sort_by_key(|g|(std::cmp::Reverse(g.level>0&&g.xp>0),std::cmp::Reverse(g.xp),g.level));
  Ok(groups)
 }
+
+pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
+ let [w,h]=image.size;
+ let gw=w/2;let gh=h/2;
+ let mut mask=vec![false;gw*gh];
+ for y in 0..gh{for x in 0..gw{let c=image.pixels[y*2*w+x*2];mask[y*gw+x]=c.r()<85&&c.g()<95&&c.b()<110&&c.b()>=c.r()&&c.r().abs_diff(c.g())<25;}}
+ let mut out=Vec::new();
+ for seed in 0..mask.len(){
+  if !mask[seed]{continue;}mask[seed]=false;
+  let mut stack=vec![seed];let(mut l,mut r,mut t,mut b)=(seed%gw,seed%gw,seed/gw,seed/gw);let mut count=0;
+  while let Some(p)=stack.pop(){let x=p%gw;let y=p/gw;l=l.min(x);r=r.max(x);t=t.min(y);b=b.max(y);count+=1;
+   for q in [if x>0{Some(p-1)}else{None},if x+1<gw{Some(p+1)}else{None},if y>0{Some(p-gw)}else{None},if y+1<gh{Some(p+gw)}else{None}].into_iter().flatten(){if mask[q]{mask[q]=false;stack.push(q);}}
+  }
+  let bw=(r-l+1)*2;let bh=(b-t+1)*2;
+  if !(24..=72).contains(&bw)||bh<bw*85/100||bh>bw*145/100||count*100<(r-l+1)*(b-t+1)*55||l==0||t==0||r+1==gw||b+1==gh{continue;}
+  let x=l*2;let y=t*2;
+  if x<w/5&&y<h/2{continue;}
+  let center=image.pixels[(y+bh/2)*w+x+bw/2];
+  if center.r()>100||center.g()>110{continue;}
+  out.push(Group{x:(x+bw/2) as i32,y:y as i32,width:bw as i32,height:bh as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)});
+ }
+ out.sort_by_key(|g|{let dx=g.x as i64-w as i64/2;let dy=g.y as i64+g.height as i64/2-h as i64/2;dx*dx+dy*dy});out.truncate(20);out
+}
