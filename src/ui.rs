@@ -1,5 +1,5 @@
 use eframe::egui;
-pub const PAGES: [&str; 10] = ["Tableau de bord", "Personnage", "Vision & OCR", "Farming", "Combat", "Stratégie", "Bestiaire", "Historique", "Journal", "Paramètres"];
+pub const PAGES: [&str; 11] = ["Tableau de bord", "Personnage", "Vision & OCR", "Farming", "Combat", "Stratégie", "Bestiaire", "Historique", "Journal", "Paramètres", "Souris et entrées"];
 pub fn theme(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.visuals = egui::Visuals::dark();
