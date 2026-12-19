@@ -23,3 +23,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## Etat v0.4.0
 Gestion multi-session dans src/session.rs, captures independantes, personnage isole, interface de selection et tableau de bord contextuel. Pas de persistance ni OCR. Test unitaire d'isolation ajoute mais non execute. Compilation Windows a confirmer.
+
+## Etat v0.4.1
+Ergonomie des sessions : cartes cliquables, indicateurs dessines, creation explicite, confirmation de fermeture. Isolation inchangee. Compilation a confirmer.
