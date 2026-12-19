@@ -277,3 +277,6 @@ Overlay relié au profil de raccourcis existant, ordre numérique des 24 sorts. 
 
 ## Etat v0.12.2
 Calibration manuelle et miniatures statiques par session. Pas de persistance ni exécution des sorts. Validation Windows requise.
+
+## Etat v0.12.3
+Masquage au survol des panneaux principaux et contrôles, calibration Ctrl + clic. Clic physique transmis au jeu ; validation Windows requise.
