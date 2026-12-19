@@ -2,6 +2,7 @@ mod vision;
 mod ui;
 mod overlay;
 mod session;
+mod input;
 use session::Session;
 use eframe::egui;
 use std::time::Duration;
@@ -137,6 +138,7 @@ impl eframe::App for App {
                 });
                 ui.label("Données propres à cette session. OCR non implémenté.");
             } else if self.page==2 {ui.label("Capture interne sans aperçu. OCR non implémenté.");}
+            else if self.page==10 {s.input.ui(ui,s.target);}
             else {ui.label("Module non implémenté.");}
         });
         if self.sessions.iter().any(|s|s.target.is_some()) {ctx.request_repaint_after(Duration::from_millis(100));}
