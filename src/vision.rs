@@ -29,34 +29,29 @@ pub fn physical_click(handle:Option<isize>,x:i32,y:i32)->Result<String,String>{
 pub fn physical_click(_:Option<isize>,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
 
 pub type PanelRect=(i32,i32,i32,i32);
-/// Experimental visual detector: violet header, dark blue body, bright title.
+/// Locate connected dark blue regions, allowing text and icon holes.
 pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
- let [w,h]=image.size;
- if w<180 || h<280{return None;}
- let p=|x:usize,y:usize|image.pixels[y*w+x];
- let header=|c:egui::Color32|c.r()>=42 && c.r()<=115 && c.g()>=40 && c.g()<=110 && c.b()>=c.r().saturating_add(5) && c.b()>=c.g().saturating_add(8);
- let body=|c:egui::Color32|c.r()>=18 && c.r()<=65 && c.g()>=19 && c.g()<=70 && c.b()>=c.r().saturating_add(5) && c.b()<=105;
- let mut best=None;let mut best_score=0usize;
- for y in (4..h-240).step_by(4){
-  let mut x=0;
-  while x<w {
-   if !header(p(x,y)){x+=1;continue;}
-   let left=x;while x<w && header(p(x,y)){x+=1;}
-   let width=x-left;
-   if !(160..=1200).contains(&width) || left+width>=w {continue;}
-   let mut bright=0;
-   for yy in y.saturating_sub(12)..(y+24).min(h){for xx in left+width/5..left+width*4/5{let c=p(xx,yy);if c.r()>180 && c.g()>180 && c.b()>180{bright+=1;}}}
-   if bright<65{continue;}
-   let mut bottom=y+32;let mut misses=0;
-   for yy in (y+32..h).step_by(4){
-    let hits=(1..10).filter(|k|body(p(left+width*k/10,yy))).count();
-    if hits>=6 {bottom=yy;misses=0;}else{misses+=1;if misses>=5{break;}}
-   }
-   let height=bottom.saturating_sub(y);
-   if height<240 || height*100<width*145 || height*100>width*195{continue;}
-   let score=height*width;
-   if score>best_score {best_score=score;best=Some((left as i32,y.saturating_sub(4) as i32,width as i32,(height+4) as i32));}
+ let [w,h]=image.size;let step=4;let (gw,gh)=(w/step,h/step);
+ if gw<40||gh<60{return None;}
+ let mut mask=vec![false;gw*gh];
+ for y in 0..gh {for x in 0..gw {
+  let c=image.pixels[(y*step+2)*w+x*step+2];
+  mask[y*gw+x]=c.r()>=15 && c.r()<=85 && c.g()>=15 && c.g()<=90 && c.b()>=c.r().saturating_add(5) && c.b()>=c.g().saturating_add(4) && c.b()<=125;
+ }}
+ let mut best=None;let mut best_score=0.0_f64;let mut stack=Vec::new();
+ for i in 0..mask.len(){
+  if !mask[i]{continue;}mask[i]=false;stack.push(i);
+  let (mut l,mut r,mut t,mut b)=(i%gw,i%gw,i/gw,i/gw);let mut count=0;
+  while let Some(j)=stack.pop(){
+   let (x,y)=(j%gw,j/gw);l=l.min(x);r=r.max(x);t=t.min(y);b=b.max(y);count+=1;
+   for n in [if x>0{Some(j-1)}else{None},if x+1<gw{Some(j+1)}else{None},if y>0{Some(j-gw)}else{None},if y+1<gh{Some(j+gw)}else{None}].into_iter().flatten(){if mask[n]{mask[n]=false;stack.push(n);}}
   }
+  let (bw,bh)=(r-l+1,b-t+1);
+  if bw<35||bh<55||bw>gw*3/4||bh>gh*95/100{continue;}
+  let ratio=bw as f64/bh as f64;let fill=count as f64/(bw*bh) as f64;
+  if !(0.38..=0.85).contains(&ratio)||fill<0.42{continue;}
+  let score=fill*(1.0-(ratio-0.583).abs())*(bw*bh) as f64;
+  if score>best_score{best_score=score;best=Some(((l*step) as i32,(t*step) as i32,(bw*step) as i32,(bh*step) as i32));}
  }
  best
 }
