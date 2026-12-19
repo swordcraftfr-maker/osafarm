@@ -198,7 +198,7 @@ mod platform {
                 let panel=keyboard.map(|p|(p,GetAncestor(GetForegroundWindow(),GA_ROOT)==h));
                 let ph=if matches!(keyboard,Some(3)){108}else if matches!(keyboard,Some(1)){154}else{206};
                 let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
-                let mut origin=POINT{x:0,y:0};let bounds_ok=bounds.is_some() && ClientToScreen(h,&mut origin)!=0;
+                let mut origin=POINT{x:0,y:0};let origin_ok=ClientToScreen(h,&mut origin)!=0;let bounds_ok=bounds.is_some() && origin_ok;
                 let (bx,by,bw,bh)=bounds.unwrap_or((0,0,4,4));let bx=bx+origin.x;let by=by+origin.y;
                 let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+138,312,290),(r.left+210,r.top+145,106,28),(r.left+12,r.top+432,312,38)];
                 let mut cursor:POINT=std::mem::zeroed();
@@ -208,6 +208,7 @@ mod platform {
                 else if cursor_ok {
                     self.hover_hidden=cursor.x>=r.left+8 && cursor.x<r.left+322 && cursor.y>=r.top+32 && cursor.y<r.top+88;
                 }
+                let hud_hidden=!ctrl_down&&cursor_ok&&cursor.x>=r.left+12&&cursor.x<r.left+324&&cursor.y>=r.top+138&&cursor.y<r.top+470;
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
@@ -220,7 +221,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<480)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (hud_hidden || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<480)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
