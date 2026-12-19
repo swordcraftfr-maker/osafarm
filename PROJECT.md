@@ -59,3 +59,6 @@ Trois modes de diagnostic des entrées. Activation via SetForegroundWindow sans 
 
 ## Etat v0.5.5
 v0.5.4 fonctionnelle selon utilisateur, mode exact non précisé. Diagnostic clavier I sans activation, destinataire focus du thread si descendant valide, sinon HWND principal. Validation Windows en attente.
+
+## Etat v0.5.6
+Diagnostic clavier sur descendant sous les coordonnées souris, WM_CHAR séparé, journal de classe et focus. Clavier arrière-plan non validé.
