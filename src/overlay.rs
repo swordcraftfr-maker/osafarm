@@ -7,6 +7,7 @@ mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
     use windows_sys::Win32::Graphics::Dwm::DwmFlush;
     use super::{Command, State};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
     unsafe extern "system" fn control_proc(h:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
         match msg {
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
@@ -46,7 +47,10 @@ mod platform {
             SetTextColor(dc,0x00f7ede5);
             let label=match state {State::Running=>"ACTIF",State::Paused=>"PAUSE",State::Stopped=>"ARRET"};
             let text:Vec<u16>=format!("OSAFARM  |  {}  {:02}:{:02}:{:02}",label,seconds/3600,(seconds/60)%60,seconds%60).encode_utf16().collect();
-            TextOutW(dc,36,8,text.as_ptr(),text.len() as i32);
+            TextOutW(dc,36,6,text.as_ptr(),text.len() as i32);
+            SetTextColor(dc,0x00a3a09a);
+            let hint:Vec<u16>="CTRL : maintenir le bandeau".encode_utf16().collect();
+            TextOutW(dc,36,25,hint.as_ptr(),hint.len() as i32);
             GdiFlush();
             for p in pixels { *p |= 0xff000000; }
         }
@@ -92,13 +96,14 @@ mod platform {
                 wc.lpfnWndProc=Some(control_proc);
                 wc.lpszClassName=controls.as_ptr();
                 RegisterClassW(&wc);
-                let logo_fits = w >= 320 && t >= 80;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,32),(r.left+290,r.top+36,28,32)];
+                let logo_fits = w >= 320 && t >= 94;
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
-                if cursor_ok {
-                    let right=if self.hover_hidden {r.left+318} else {r.left+288};
-                    self.hover_hidden=cursor.x>=r.left+8 && cursor.x<right && cursor.y>=r.top+32 && cursor.y<r.top+72;
+                let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
+                if ctrl_down { self.hover_hidden=false; }
+                else if cursor_ok {
+                    self.hover_hidden=cursor.x>=r.left+8 && cursor.x<r.left+322 && cursor.y>=r.top+32 && cursor.y<r.top+88;
                 }
                 let mut changed=false;
                 let mut complete=true;
