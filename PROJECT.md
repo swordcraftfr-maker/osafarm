@@ -35,3 +35,6 @@ Chronometre monotone par session, pause et reprise, remise a zero a l'arret. Ban
 
 ## Etat v0.4.4
 Contour turquoise en observation, ambre en pause, gris a l'arret. Redessin sur changement d'etat ou geometrie, rendu BGRA/DWM conserve.
+
+## Etat v0.4.5
+Bouton contextuel unique sur overlay, arret complet dans interface principale. Compilation non verifiee.
