@@ -96,7 +96,7 @@ pub struct Session {
     escape_at:Option<Instant>,
     map_loading:bool,
     map_stable:u8,
-    invocation_mask:u8,
+    invocation_mask:u32,
     combat_black_seen:bool,
     return_frames:u8,
     victory_ocr:Option<std::sync::mpsc::Receiver<bool>>,
@@ -191,12 +191,12 @@ impl Session {
             Err(e)=>eprintln!("Journal OsaFarm : {e}"),
         }
     }
-    pub fn tick(&mut self, selected:bool) {
+    pub fn tick(&mut self, selected:bool, shortcuts:&crate::shortcuts::Profile) {
         self.input.tick(self.target,selected);
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
-                overlay::Command::InvocationSlot(i)=>{if i<8{self.invocation_mask^=1u8<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
+                overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
                 overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
                 overlay::Command::Start=>self.start(),
@@ -327,6 +327,7 @@ impl Session {
         let stats=format!("{stats}|{}|{}|{}",if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice},if ready{"Clavier disponible"}else{"Clavier non validé"},if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}",self.invocation_mask);
+        let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
