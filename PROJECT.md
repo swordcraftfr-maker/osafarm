@@ -247,3 +247,6 @@ Détection chromatique du résultat, deux observations avant Échap, trois obser
 
 ## Etat v0.11.6
 Détection chromatique multi-échelle expérimentale, sans OCR. Le verrou reste actif si aucun résultat n’a été observé. Validation Windows requise.
+
+## Etat v0.11.7
+HUD recentré sur farming. Confirmation manuelle de fin disponible si le résultat est manqué ; réactivation explicite nécessaire. OCR personnage conservé dans les diagnostics. Reprise automatique non validée.
