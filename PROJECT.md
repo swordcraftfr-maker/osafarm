@@ -38,3 +38,6 @@ Contour turquoise en observation, ambre en pause, gris a l'arret. Redessin sur c
 
 ## Etat v0.4.5
 Bouton contextuel unique sur overlay, arret complet dans interface principale. Compilation non verifiee.
+
+## Etat v0.4.6
+Masquage du bandeau au survol, neutralise par maintien de Ctrl. Indication sous le chronometre. Compilation non verifiee.
