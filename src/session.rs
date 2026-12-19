@@ -18,8 +18,6 @@ impl Worker {
             let mut fingerprint = None;
             let mut tracked:Option<vision::PanelRect>=None;
             let mut last_seen=Instant::now();
-            let mut size_lock:Option<(i32,i32)>=None;
-            let mut size_candidate:Option<(i32,i32,u8)>=None;
             let mut frame_size=None;
             let mut changed = None;
             let mut count = 0;
@@ -33,22 +31,15 @@ impl Worker {
                 let status = match result {
                     Ok(image) => {
                         if detect {
-                            if frame_size!=Some(image.size){frame_size=Some(image.size);size_lock=None;size_candidate=None;tracked=None;}
+                            if frame_size!=Some(image.size){frame_size=Some(image.size);tracked=None;}
                             if let Some(next)=vision::character_panel(&image){
-                                let (x,y,w,h)=next;
-                                if size_lock.is_none(){
-                                    let n=match size_candidate {Some((cw,ch,n)) if (cw-w).abs()<=8 && (ch-h).abs()<=8=>n.saturating_add(1),_=>1};
-                                    size_candidate=Some((w,h,n));
-                                    if n>=5 {size_lock=Some((w,h));}
-                                }
-                                let (lw,lh)=size_lock.unwrap_or((w,h));
-                                if (w-lw).abs()<= (lw/12).max(8) && (h-lh).abs()<= (lh/12).max(8) {
-                                    last_seen=Instant::now();
-                                    let next=(x,y,lw,lh);
-                                    tracked=Some(match tracked {Some(old) if (old.0-x).abs()<=6 && (old.1-y).abs()<=6 && old.2==lw && old.3==lh=>old,_=>next});
-                                }
-                            }else if size_lock.is_none(){size_candidate=None;}
-                            if last_seen.elapsed()>Duration::from_millis(450){tracked=None;}
+                                last_seen=Instant::now();
+                                tracked=Some(match tracked {
+                                    Some(old) if (old.0-next.0).abs()<=6 && (old.1-next.1).abs()<=6 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,
+                                    Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>(next.0,next.1,next.2.min(old.2+8),next.3.min(old.3+8)),
+                                    _=>next
+                                });
+                            }else if last_seen.elapsed()>Duration::from_millis(450){tracked=None;}
                             panel=tracked;
                         }
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
