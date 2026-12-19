@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+- Session compacte, commandes sur une ligne et infobulles.
+- Correction du literal f32 dans Stroke::new.
+- Compilation v0.3.3 confirmee par utilisateur ; v0.3.4 non verifiee.
+
 ## 0.3.3
 - Panneau Session modernise, icones vectorielles, etat et commandes colorees.
 - Overlay inchange. Compilation Windows non verifiee.
