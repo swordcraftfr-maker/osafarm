@@ -92,9 +92,12 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
 pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
   let [w,h]=image.size;
   if w.checked_mul(h)!=Some(image.pixels.len()){return Vec::new();}
- let gw=w/2;let gh=h/2;
+ let gw=w.div_ceil(2);let gh=h.div_ceil(2);
  let mut mask=vec![false;gw*gh];
- for y in 0..gh{for x in 0..gw{let c=image.pixels[y*2*w+x*2];mask[y*gw+x]=c.r()<85&&c.g()<95&&c.b()<110&&c.b()>=c.r()&&c.r().abs_diff(c.g())<25;}}
+ // Include the shaded crown so the box is centered on the body, not the eye.
+ // Exclude pure black map void, which otherwise joins unrelated components.
+ let body=|c:egui::Color32| (12..105).contains(&c.r()) && c.g()<110 && c.b()<130 && c.b()>=c.r() && c.r().abs_diff(c.g())<25;
+ for y in 0..gh{for x in 0..gw{mask[y*gw+x]=body(image.pixels[y*2*w+x*2]);}}
  let mut out=Vec::new();
  for seed in 0..mask.len(){
   if !mask[seed]{continue;}mask[seed]=false;
@@ -106,8 +109,13 @@ pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
    if !geo::in_width_range(w,bw,geo::MONSTER_W)||!geo::in_height_range(bw,bh,geo::MONSTER_H_OVER_W)||count*100<(r-l+1)*(b-t+1)*geo::COMPONENT_FILL_PERCENT||l==0||t==0||r+1==gw||b+1==gh{continue;}
   let x=l*2;let y=t*2;
   if x<w/5&&y<h/2{continue;}
-  let center=image.pixels[(y+bh/2)*w+x+bw/2];
-  if center.r()>100||center.g()>110{continue;}
+   // Bright eyes can cross the midpoint. Require local dark support instead
+   // of trusting one pixel (or letting a hollow outline through).
+   let mut center_dark=0;
+   for yy in [y+bh/4,y+bh/2,y+3*bh/4] {for xx in [x+bw/4,x+bw/2,x+3*bw/4] {
+    center_dark+=usize::from(body(image.pixels[yy*w+xx]));
+   }}
+   if center_dark<5{continue;}
   out.push(Group{x:(x+bw/2) as i32,y:y as i32,width:bw as i32,height:bh as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)});
  }
  out.sort_by_key(|g|geo::center_distance_key(image.size,g.x as usize,(g.y+g.height/2) as usize));out.truncate(20);out
@@ -194,6 +202,24 @@ mod tests {
    assert_eq!(inset,geo::x(w,5));
    assert_eq!(group_crop(size,geo::x(w,20)).2,geo::x(w,2));
   }
+ }
+
+ #[test]
+ fn monster_boxes_keep_bright_eyes_and_reject_clipped_candidates(){
+  let [w,h]=[1465,1167]; // odd size exercises the last half-resolution sample
+  let mut frame=egui::ColorImage::new([w,h],SKY);
+  let paint=|frame:&mut egui::ColorImage,[l,t,r,b]:[usize;4],c|{
+   for y in t..b {frame.pixels[y*w+l..y*w+r].fill(c);}
+  };
+  paint(&mut frame,[810,150,850,166],egui::Color32::from_rgb(96,99,116));
+  paint(&mut frame,[810,166,850,194],BLUE_GREY);
+  paint(&mut frame,[820,170,840,181],SKY);
+  paint(&mut frame,[1425,200,w,244],BLUE_GREY); // clipped at the right edge
+  paint(&mut frame,[600,0,640,44],BLUE_GREY); // clipped at the top
+  paint(&mut frame,[900,300,980,400],egui::Color32::BLACK); // map void
+  let boxes=monster_boxes(&frame);
+  assert_eq!(boxes.len(),1);
+  assert_eq!((boxes[0].x,boxes[0].y,boxes[0].width,boxes[0].height),(830,150,40,44));
  }
 
  #[test]

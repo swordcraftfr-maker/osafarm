@@ -223,7 +223,7 @@ pub fn placement_zone(image: &ColorImage) -> bool {
             let (_, y) = tile.center();
             y >= h as f32 / 12.0 && y <= h as f32 * 0.82
                 && tile.width() as f32 >= w as f32 * 0.025
-                && between(tile.aspect() * h as f32 / w as f32 * (1280.0 / 720.0), TILE_ASPECT)
+                && between(tile.aspect(), TILE_ASPECT)
                 && tile.fill() >= TILE_MIN_FILL && tile.fill() <= 0.65
         })
     };
@@ -233,7 +233,7 @@ pub fn placement_zone(image: &ColorImage) -> bool {
     !orange.is_empty() && tiles(|c| {
         c.b() > 145 && c.g() >= 85 && c.b().saturating_sub(c.r()) > 85
             && c.b().saturating_sub(c.g()) > 25
-    }).any(|blue| orange.iter().any(|&tile| grid_neighbors(image.size, blue, tile)))
+    }).any(|blue| orange.iter().any(|&tile| grid_neighbors_on_scale(1.0, blue, tile)))
 }
 
 impl ActionButton {
@@ -293,11 +293,15 @@ fn floor(c: Color32) -> bool {
 }
 
 fn grid_neighbors([cw, ch]: [usize; 2], a: Bounds, b: Bounds) -> bool {
+    grid_neighbors_on_scale((geo::reference_y(ch, 1) / geo::reference_x(cw, 1)) as f32, a, b)
+}
+
+fn grid_neighbors_on_scale(y_scale: f32, a: Bounds, b: Bounds) -> bool {
     let w = a.width() as f32;
     let (x, y) = a.center();
     let (bx, by) = b.center();
     let dx = (bx - x).abs() / w;
-    let dy = (by - y).abs() / w * (geo::reference_y(ch, 1) / geo::reference_x(cw, 1)) as f32;
+    let dy = (by - y).abs() / w * y_scale;
     (b.width() as f32 / w - 1.0).abs() <= TILE_SIZE_TOLERANCE
         && [(GRID_X, GRID_Y), (2.0 * GRID_X, 0.0), (0.0, 2.0 * GRID_Y)]
             .into_iter()
@@ -396,6 +400,13 @@ pub(crate) mod tests {
         assert!(action_button(&frame).is_none());
     }
 
+    pub(crate) fn placement_frame(size: [usize;2]) -> ColorImage {
+        let mut frame=ColorImage::new(size,STONE);
+        diamond(&mut frame,(500,300),55,27,BLUE);
+        diamond(&mut frame,(500,362),55,27,Color32::from_rgb(217,130,30));
+        frame
+    }
+
     #[test]
     fn visual_phase_uses_end_turn_template_without_ocr_or_timer() {
         let mut frame = ColorImage::new([320, 720], Color32::BLACK);
@@ -489,6 +500,15 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn finds_uniform_blue_tiles_on_tall_client() {
+        let before = ColorImage::new([1464,1166], FLOOR);
+        let mut after = before.clone();
+        diamond(&mut after, (720,560), 55, 27, BLUE);
+        diamond(&mut after, (782,591), 55, 27, BLUE);
+        assert_eq!(summon_target(&before,&after), Some((720,560)));
+    }
+
+    #[test]
     fn skips_creature_partial_obstacle_and_fully_blocked_tile() {
         let mut before = ColorImage::new([1280, 720], FLOOR);
         let mut after = before.clone();
@@ -539,7 +559,7 @@ pub fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i3
     let tiles: Vec<_> = components(after, blue)
         .filter(|tile| {
             geo::in_width_range(w, tile.width(), geo::TILE_W)
-                && between(tile.aspect() * aspect_scale, TILE_ASPECT)
+                && (between(tile.aspect(), TILE_ASPECT) || between(tile.aspect() * aspect_scale, TILE_ASPECT))
                 && tile.fill() >= TILE_MIN_FILL
         })
         .collect();
@@ -550,7 +570,11 @@ pub fn summon_target(before: &ColorImage, after: &ColorImage) -> Option<(i32, i3
             tiles
                 .iter()
                 .copied()
-                .any(|other| grid_neighbors([w, h], tile, other))
+                .any(|other| {
+                    (between(tile.aspect(), TILE_ASPECT) && grid_neighbors_on_scale(1.0, tile, other))
+                        || (between(tile.aspect() * aspect_scale, TILE_ASPECT)
+                            && grid_neighbors([w, h], tile, other))
+                })
         })
         .filter(|&tile| free_diamond(before, after, tile))
         .map(|tile| {

@@ -574,8 +574,22 @@ pub fn window_exists(h:isize)->bool {unsafe {windows_sys::Win32::UI::WindowsAndM
 pub fn window_exists(_:isize)->bool {false}
 
 impl Diagnostic {
- pub fn show_groups(&mut self,h:isize)->Result<(),String>{let w=recipient_at(h).ok_or("Destinataire clavier indisponible")?;group_key(h,w,true)?;self.groups_held=Some((h,w));Ok(())}
- pub fn release_groups(&mut self){if let Some((h,w))=self.groups_held.take(){if let Err(e)=group_key(h,w,false){self.log.push(e);}}}
+ pub fn show_groups(&mut self,h:isize)->Result<(),String>{self.show_groups_with(h,recipient_at,group_key)}
+ fn show_groups_with(&mut self,h:isize,recipient:impl FnOnce(isize)->Option<isize>,send:impl FnOnce(isize,isize,bool)->Result<(),String>)->Result<(),String>{
+  if let Some((held,_))=self.groups_held {
+   return if held==h {Ok(())} else {Err("Z déjà maintenu sur une autre fenêtre".into())};
+  }
+  let w=recipient(h).ok_or("Destinataire clavier indisponible")?;
+  send(h,w,true)?;
+  self.groups_held=Some((h,w));
+  Ok(())
+ }
+ pub fn release_groups(&mut self)->Result<(),String>{self.release_groups_with(group_key)}
+ fn release_groups_with(&mut self,send:impl FnOnce(isize,isize,bool)->Result<(),String>)->Result<(),String>{
+  let result=self.groups_held.take().map_or(Ok(()),|(h,w)|send(h,w,false));
+  if let Err(e)=&result {self.log.push(e.clone());}
+  result
+ }
  pub fn dismiss_result(&self,h:isize)->Result<(),String>{
   let w=recipient_at(h).ok_or("Destinataire clavier indisponible")?;
   character_key(h,w,0x1b)
@@ -585,8 +599,24 @@ impl Diagnostic {
   character_key(h,w,0x43)
  }
 }
+#[cfg(test)]
+mod group_tests {
+ use super::*;
+ #[test]
+ fn z_is_pressed_once_and_released_once_on_the_original_recipient(){
+  let mut d=Diagnostic::default();
+  let sent=std::cell::RefCell::new(Vec::new());
+  let send=|h,w,pressed|{sent.borrow_mut().push((h,w,pressed));Ok(())};
+  d.show_groups_with(11,|_|Some(22),send).unwrap();
+  d.show_groups_with(11,|_|panic!("Z is already held"),send).unwrap();
+  assert!(d.show_groups_with(12,|_|panic!("Z is already held"),send).is_err());
+  d.release_groups_with(send).unwrap();
+  d.release_groups_with(send).unwrap();
+  assert_eq!(*sent.borrow(),[(11,22,true),(11,22,false)]);
+ }
+}
 impl Drop for Diagnostic {
- fn drop(&mut self) {self.release_groups();}
+ fn drop(&mut self) {let _=self.release_groups();}
 }
 #[cfg(windows)]
 fn group_key(h:isize,w:isize,pressed:bool)->Result<(),String>{
