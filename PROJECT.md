@@ -232,3 +232,6 @@ Détection chromatique et géométrique sans OpenCV. Cible proche du centre écr
 
 ## Etat v0.11.1
 Compteur de candidats visuels, dernière valeur conservée hors focus. Engagement à clic unique uniquement, session active requise. Pas de reconnaissance de fin de combat.
+
+## Etat v0.11.2
+F1 sur placement détecté après clic d’engagement, clavier validé requis. Verrou de combat jusqu’à arrêt manuel ; fin de combat non détectée. Seuils expérimentaux.
