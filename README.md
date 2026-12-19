@@ -122,3 +122,5 @@ Version 0.8.9 : zones OCR recalibrées sur panneau 462 × 792, valeurs espacées
 Version 0.8.10 : contrôle topologique complémentaire des chiffres isolés 0 et 8 ; tests synthétiques ajoutés, non exécutés.
 
 Version 0.8.11 : séparation du diagnostic visuel manuel et du test OCR complet, géométrie et résultats affichés. Moteur OCR inchangé.
+
+Version 0.9.0 : bouton Combat auto en mode observation, envoi Z et lecture niveau/XP des bandeaux. Aucun clic automatique tant que l'ancrage n'est pas validé.
