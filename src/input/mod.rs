@@ -34,7 +34,11 @@ impl Diagnostic {
         self.keyboard_prompt=false;
     }
     pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
-    pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,w)|root==h&&keyboard_recipient_valid(h,w))}
+    // Validation tied to the target window only: the child that received the test
+    // can be recreated by the game, and requiring it to stay alive made the
+    // validation expire at once ("toujours clavier non vérifié"). Every send
+    // path still re-resolves the recipient and checks it strictly.
+    pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,_)|root==h&&window_usable(h))}
     pub fn emergency_pressed(&self)->bool {emergency()}
     pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
@@ -51,8 +55,8 @@ impl Diagnostic {
     pub fn marker(&self)->Option<(i32,i32)> {self.pending.map(|(_,_,_,_,x,y,_)|(x,y))}
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
         if let Some(job)=&self.uia_job {match job.try_recv(){Ok(line)=>{self.log.push(line);self.uia_job=None;},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.log.push("UIA : worker interrompu".into());self.uia_job=None;},_=>{}}}
-        if self.keyboard_valid.is_some_and(|(h,w)|target!=Some(h)||!keyboard_recipient_valid(h,w)){self.keyboard_valid=None;self.log.push("Clavier : validation expirée".into());}
-        if self.keyboard_confirm.is_some_and(|(h,w)|target!=Some(h)||!keyboard_recipient_valid(h,w)){self.keyboard_confirm=None;}
+        if self.keyboard_valid.is_some_and(|(h,_)|target!=Some(h)||!window_usable(h)){self.keyboard_valid=None;self.log.push("Clavier : validation expirée".into());}
+        if self.keyboard_confirm.is_some_and(|(h,_)|target!=Some(h)||!window_usable(h)){self.keyboard_confirm=None;}
         let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
         if !selected || emergency() {self.armed=false;self.cancel();return;}
         if let Some((at,h,m,character,x,y))=self.key_pending {
@@ -406,6 +410,14 @@ if ($env:OSA_INVOKE -eq '1') {
 #[cfg(not(windows))]
 fn run_uia(_:isize,_:&str,_:bool)->String{"Windows requis".into()}
 
+#[cfg(windows)]
+#[cfg(windows)]
+fn window_usable(h:isize)->bool {
+ use windows_sys::Win32::UI::WindowsAndMessaging::*;
+ unsafe {IsWindow(h as _)!=0 && IsWindowVisible(h as _)!=0 && IsIconic(h as _)==0}
+}
+#[cfg(not(windows))]
+fn window_usable(_:isize)->bool{false}
 #[cfg(windows)]
 fn keyboard_recipient_valid(h:isize,w:isize)->bool {
  use windows_sys::Win32::UI::WindowsAndMessaging::*;
