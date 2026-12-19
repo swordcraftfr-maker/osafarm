@@ -227,3 +227,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.9.6
 - Temporisation de la pression Z et diagnostic des bandeaux.
+
+## 0.9.7
+- Remplacement de Combat auto par Analyse des groupes et repères visuels.
