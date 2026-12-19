@@ -54,7 +54,7 @@ impl Diagnostic {
         let accent=egui::Color32::from_rgb(72,217,176);
         let amber=egui::Color32::from_rgb(245,190,90);
         let panel=egui::Color32::from_rgb(23,31,43);
-        let stroke=egui::Stroke::new(1.0,egui::Color32::from_rgb(48,61,76));
+        let stroke=egui::Stroke::new(1.0_f32,egui::Color32::from_rgb(48,61,76));
         let frame=||egui::Frame::none().fill(panel).stroke(stroke).rounding(8.0).inner_margin(egui::Margin::same(14.0));
         self.mode=Mode::Background;
         if target.is_none() {self.cancel();}
