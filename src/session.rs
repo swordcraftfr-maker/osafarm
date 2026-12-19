@@ -1,7 +1,7 @@
 use crate::{vision, overlay};
 use std::time::{Duration, Instant};
 
-struct Sample { latency: f64, fps: f64, status: String, changed: Option<Instant> }
+struct Sample { panel:Option<vision::PanelRect>, latency: f64, fps: f64, status: String, changed: Option<Instant> }
 struct Worker {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     latest: std::sync::Arc<std::sync::Mutex<Option<Sample>>>,
@@ -24,8 +24,10 @@ impl Worker {
                 let start = Instant::now();
                 let result = vision::capture(Some(target));
                 let latency = start.elapsed().as_secs_f64()*1000.0;
+                let mut panel=None;
                 let status = match result {
                     Ok(image) => {
+                        panel=vision::character_panel(&image);
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
                         for p in image.pixels.iter().step_by(16) { p.to_array().hash(&mut hash); }
                         let h = hash.finish();
@@ -36,7 +38,7 @@ impl Worker {
                     Err(e) => e,
                 };
                 if since.elapsed() >= Duration::from_secs(1) { fps = count as f64 / since.elapsed().as_secs_f64(); count=0; since=Instant::now(); }
-                if let Ok(mut slot) = output.lock() { *slot = Some(Sample { latency, fps, status, changed }); }
+                if let Ok(mut slot) = output.lock() { *slot = Some(Sample { panel, latency, fps, status, changed }); }
                 std::thread::sleep(Duration::from_millis(33).saturating_sub(start.elapsed()));
             }
         });
@@ -61,6 +63,7 @@ pub struct Character {
     pub mp: Option<u32>,
 }
 pub struct Session {
+    panel:Option<vision::PanelRect>,
     focus_paused: bool,
     elapsed: Duration,
     started: Option<Instant>,
@@ -77,13 +80,14 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { panel:None, focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
         if self.target != target {
             self.stop();
             self.target=target;
+            self.panel=None;
             self.input.open_keyboard_prompt();
             self.character=Character::default();
             self.status="Fenêtre sélectionnée".into();
@@ -92,8 +96,8 @@ impl Session {
     pub fn start(&mut self) {
         if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
-    pub fn pause(&mut self) { self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
-    pub fn stop(&mut self) { self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn pause(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
+    pub fn stop(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn tick(&mut self, selected:bool) {
         self.input.tick(self.target,selected);
 
@@ -110,7 +114,7 @@ impl Session {
             if let Some(start)=self.started.take(){self.elapsed+=start.elapsed();}
             self.worker=None;
             self.fps=0.0;
-            self.focus_paused=true;
+            self.focus_paused=true; self.panel=None;
             self.status="En pause".into();
         } else if self.focus_paused && selected && !inactive {
             self.focus_paused=false;
@@ -118,10 +122,10 @@ impl Session {
         }
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}));
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.running() && !inactive {self.panel}else{None});
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
-                if let Some(s)=slot.take() { self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
+                if let Some(s)=slot.take() { self.panel=s.panel; self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
             }
         }
     }
