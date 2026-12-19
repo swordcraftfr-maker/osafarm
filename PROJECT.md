@@ -297,10 +297,10 @@ Réinitialisation à l'armement, priorité au HUD de tour, récupération d'un c
 ## Politique de développement et de validation
 
 - Identifier une référence stable avant toute évolution fonctionnelle.
-- Développer sur une branche dédiée, sans correctifs fonctionnels directs sur main.
+- Développer directement sur main à la demande du propriétaire ; conserver des commits isolés et réversibles, et vérifier les changements avant publication.
 - Isoler les changements clavier, engagement, combat et overlay.
 - Remplacer progressivement les protocoles textuels positionnels par des structures typées.
 - Ajouter des tests de non-régression pour chaque défaut corrigé.
-- Exiger cargo fmt --check, cargo check, cargo clippy et cargo test dans une CI Windows avant fusion.
+- Exiger cargo fmt --check, cargo check, cargo clippy et cargo test dans une CI Windows pour chaque évolution.
 - Distinguer compilation, tests automatisés et validation réelle dans le jeu. Ne jamais annoncer une validation non effectuée.
 - En cas de régression, privilégier le diagnostic reproductible ou le retour au dernier état validé plutôt que l'accumulation de correctifs.
