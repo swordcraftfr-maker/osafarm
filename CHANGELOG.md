@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.3.3
+- Panneau Session modernise, icones vectorielles, etat et commandes colorees.
+- Overlay inchange. Compilation Windows non verifiee.
+
+## 0.3.2
+- Overlay BGRA avec UpdateLayeredWindow et DwmFlush.
+- Rendu visuel confirme par utilisateur.
