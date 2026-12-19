@@ -19,6 +19,7 @@ impl Worker {
             let mut tracked:Option<vision::PanelRect>=None;
             let mut last_seen=Instant::now();
             let mut frame_size=None;
+            let mut pending_jump:Option<(vision::PanelRect,u8)>=None;
             let mut changed = None;
             let mut count = 0;
             let mut fps = 0.0;
@@ -31,15 +32,18 @@ impl Worker {
                 let status = match result {
                     Ok(image) => {
                         if detect {
-                            if frame_size!=Some(image.size){frame_size=Some(image.size);tracked=None;}
-                            if let Some(next)=vision::character_panel(&image){
-                                last_seen=Instant::now();
+                            if frame_size!=Some(image.size){frame_size=Some(image.size);tracked=None;pending_jump=None;}
+                            if let Some(next)=vision::character_panel(&image,tracked){
+                                let jump=tracked.is_some_and(|old| (old.0-next.0).abs()>old.2/2 || (old.1-next.1).abs()>old.3/2 || (old.2-next.2).abs()>old.2/5);
+                                let accept=if jump {let n=match pending_jump {Some((p,n)) if (p.0-next.0).abs()<24 && (p.1-next.1).abs()<24 && (p.2-next.2).abs()<24=>n.saturating_add(1),_=>1};pending_jump=Some((next,n));n>=3}else{true};
+                                if accept {pending_jump=None;last_seen=Instant::now();
                                 tracked=Some(match tracked {
                                     Some(old) if (old.0-next.0).abs()<=2 && (old.1-next.1).abs()<=2 && (old.2-next.2).abs()<=8 && (old.3-next.3).abs()<=8=>old,
                                     Some(old) if next.2>old.2+old.2/8 || next.3>old.3+old.3/8=>{let w=next.2.min(old.2+8);let h=(w as f64/vision::PANEL_RATIO).round() as i32;(next.0+(next.2-w)/2,next.1+(next.3-h)/2,w,h)},
                                     _=>next
-                                });
-                            }else if last_seen.elapsed()>Duration::from_millis(450){tracked=None;}
+                                });}
+                            }else{pending_jump=None;}
+                            if last_seen.elapsed()>Duration::from_millis(800){tracked=None;pending_jump=None;}
                             panel=tracked;
                         }
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
