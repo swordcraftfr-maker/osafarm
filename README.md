@@ -1,4 +1,4 @@
-# OsaFarm 0.4.6
+# OsaFarm 0.5.0
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -27,3 +27,6 @@ Version 0.4.4 : contour de la fenetre synchronise avec la couleur du logo selon 
 Version 0.4.5 : bouton contextuel lecture/pause unique sur le bandeau ; arret dans application principale. Validation Windows en attente.
 
 Version 0.4.6 : maintenir Ctrl pour garder le bandeau visible et utiliser le bouton lecture/pause. Masquage au survol sans Ctrl. Arret dans application principale. Validation Windows en attente.
+
+## Diagnostic des entrées
+Tests manuels PostMessage, SendMessageTimeout et SendInput. Coordonnées client, délai 3 secondes, F8 annule avant émission. SendInput exige confirmation VM et cible active. Retour API ne confirme pas réaction du jeu. Compilation non vérifiée.
