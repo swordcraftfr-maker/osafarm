@@ -425,12 +425,28 @@ pub fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAn
 pub fn game_active(_:isize)->bool{false}
 
 impl Diagnostic {
- pub fn show_groups(&self,h:isize)->Result<(),String>{let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;character_key(h,w,0x5a)}
+ pub fn show_groups(&self,h:isize)->Result<(),String>{let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;group_key(h,w)}
  pub fn open_character(&self,h:isize)->Result<(),String>{
   let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez d'abord le clavier avec I")?;
   character_key(h,w,0x43)
  }
 }
+#[cfg(windows)]
+fn group_key(h:isize,w:isize)->Result<(),String>{
+ use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
+ if !game_active(h)||!keyboard_recipient_valid(h,w)||emergency(){return Err("Z : jeu inactif ou clavier invalide".into());}
+ unsafe {
+ let scan=MapVirtualKeyW(0x5a,0);
+ let down=(1u32|(scan<<16)) as LPARAM;
+ let up=((down as u32)|0xc0000000) as i32 as LPARAM;
+ if PostMessageW(w as _,WM_KEYDOWN,0x5a,down)==0{return Err("Z : pression refusée".into());}
+ std::thread::sleep(std::time::Duration::from_millis(80));
+ if PostMessageW(w as _,WM_KEYUP,0x5a,up)==0{return Err("Z : relâchement refusé".into());}
+ }
+ Ok(())
+}
+#[cfg(not(windows))]
+fn group_key(_:isize,_:isize)->Result<(),String>{Err("Windows requis".into())}
 #[cfg(windows)]
 fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
  use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
