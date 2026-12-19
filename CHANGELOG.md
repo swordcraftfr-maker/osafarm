@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+- Routage des messages vers le HWND sous le point et diagnostic de classe.
+- SendInput hors VM avec consentement et restauration conditionnelle du curseur.
+
+
 ## 0.5.2
 - Ciblage souris par raccourci ² ou F9 après armement.
 - Cercle de ciblage transparent pendant le compte à rebours.
