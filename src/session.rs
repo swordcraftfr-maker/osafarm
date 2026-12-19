@@ -101,6 +101,7 @@ pub struct Session {
     spell_first:Option<(i32,i32)>,
     spell_key_down:bool,
     spell_icons:Vec<String>,
+    spell_rect:Option<(usize,usize,usize,usize)>,
     combat_black_seen:bool,
     return_frames:u8,
     victory_ocr:Option<std::sync::mpsc::Receiver<bool>>,
@@ -147,7 +148,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -200,7 +201,7 @@ impl Session {
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
-                overlay::Command::CalibrateSpells=>{self.cancel_farm();self.input.cancel();self.spell_key_down=true;self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : Ctrl + clic"}else{"Calibration annulée"}.into();},
+                overlay::Command::CalibrateSpells=>{self.cancel_farm();self.input.cancel();self.spell_key_down=true;self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.spell_rect=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : Ctrl + clic"}else{"Calibration annulée"}.into();},
                 overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
                 overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
@@ -232,7 +233,7 @@ impl Session {
         }
         if self.input.emergency_pressed(){self.cancel_farm();self.spell_calibrating=false;self.spell_first=None;}
         let down=crate::input::calibration_click();
-        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if right>x+120&&bottom>y+20&&right<=w&&bottom<=t {self.spell_icons=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
+        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if right>x+120&&bottom>y+20&&right<=w&&bottom<=t {self.spell_rect=Some((x,y,right,bottom));self.spell_icons=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
         self.spell_key_down=down;
         if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
         if self.farm_manual && selected && !inactive{
@@ -336,7 +337,8 @@ impl Session {
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}",self.invocation_mask);
         let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
-        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},self.spell_icons.join("|"));
+        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|self.spell_icons.get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
+        let stats=format!("{stats}|{}",self.spell_rect.map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
