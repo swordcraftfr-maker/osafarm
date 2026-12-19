@@ -52,6 +52,53 @@ fn read(data:&[u8],digits:bool,psm:&str)->Result<String,String>{
  if !out.status.success(){return Err("Échec Tesseract (vérifier eng.traineddata)".into());}
  Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
+// Conservative topology check on the normalized PGM glyph.
+fn loop_digit(data:&[u8])->Option<u32>{
+ let mut lines=data.splitn(4,|b|*b==b'\n');
+ if lines.next()?!=b"P5"{return None;}
+ let dims=std::str::from_utf8(lines.next()?).ok()?;
+ let mut d=dims.split_whitespace();
+ let w:usize=d.next()?.parse().ok()?;let h:usize=d.next()?.parse().ok()?;
+ if lines.next()?!=b"255" || w<25 || h<25{return None;}
+ let pix=lines.next()?;if pix.len()!=w.checked_mul(h)?{return None;}
+ let (gw,gh)=(w-24,h-24);
+ if gw*100<gh*35 || gw*100>gh*95{return None;}
+ // Reject separated glyphs (including multiple digits).
+ let mut runs=0;let mut prev=false;
+ for x in 12..w-12{let ink=(12..h-12).any(|y|pix[y*w+x]==0);if ink&&!prev{runs+=1;}prev=ink;}
+ if runs!=1{return None;}
+ let mut seen=vec![false;pix.len()];let mut holes=Vec::new();
+ for start in 0..pix.len(){
+  if seen[start]||pix[start]==0{continue;}
+  let mut stack=vec![start];seen[start]=true;
+  let(mut count,mut sum_y,mut min_y,mut max_y,mut outside)=(0usize,0usize,h,0usize,false);
+  while let Some(i)=stack.pop(){
+   let(x,y)=(i%w,i/w);count+=1;sum_y+=y;min_y=min_y.min(y);max_y=max_y.max(y);
+   outside|=x==0||y==0||x+1==w||y+1==h;
+   for (nx,ny) in [(x.wrapping_sub(1),y),(x+1,y),(x,y.wrapping_sub(1)),(x,y+1)]{
+    if nx<w&&ny<h{let j=ny*w+nx;if !seen[j]&&pix[j]!=0{seen[j]=true;stack.push(j);}}
+   }
+  }
+  if !outside&&count>=gw*gh/35&&count>0{holes.push(((sum_y as f64/count as f64-12.0)/gh as f64,(max_y-min_y+1) as f64/gh as f64));}
+ }
+ holes.sort_by(|a,b|a.0.total_cmp(&b.0));
+ match holes.as_slice(){
+  [(a,_),(b,_)] if *a<0.48&&*b>0.52=>Some(8),
+  [(a,span)] if *a>0.40&&*a<0.60&&*span>0.45=>Some(0),
+  _=>None
+ }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn glyph(two:bool)->Vec<u8>{
+  let(w,h)=(48usize,64usize);let mut p=vec![255;w*h];
+  for y in 12..52{for x in 12..36{if x<16||x>=32||y<16||y>=48||(two&&(30..34).contains(&y)){p[y*w+x]=0;}}}
+  let mut out=format!("P5\n{w} {h}\n255\n").into_bytes();out.extend(p);out
+ }
+ #[test]fn loops(){assert_eq!(loop_digit(&glyph(true)),Some(8));assert_eq!(loop_digit(&glyph(false)),Some(0));}
+}
+
 pub fn run(job:Job)->Result<Reading,String>{
  let mut result=Reading::default();
  for (i,region) in job.regions.into_iter().enumerate(){if let Some(data)=region{
@@ -62,7 +109,14 @@ pub fn run(job:Job)->Result<Reading,String>{
  result.stats[i-1]=if value.is_empty() || primary.is_none() || value.len()==1 {
      let single=read(&data,true,"10")?;
      let fallback=if single.len()==1 {single.parse::<u32>().ok()}else{None};
-     match (primary,fallback){(Some(a),Some(b)) if a!=b=>None,(Some(a),_)=>Some(a),(None,b)=>b}
+     let shape=loop_digit(&data);
+     match (primary,fallback,shape){
+      (Some(a),Some(b),_) if a==b=>Some(a),
+      (a,b,Some(c)) if (a.is_none()&&b.is_none())||a==Some(c)||b==Some(c)=>Some(c),
+      (Some(a),None,None)=>Some(a),
+      (None,Some(b),None)=>Some(b),
+      _=>None
+     }
  }else{primary};
 }
  }}
