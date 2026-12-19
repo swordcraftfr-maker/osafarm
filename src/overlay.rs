@@ -36,7 +36,7 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {16=>0xff253244,17=>0xff48d9b0,15=>0xff101720,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
+        pixels.fill(match i {18=>0xff48d9b0,19=>0xff60a5fa,16=>0xff253244,17=>0xff48d9b0,15=>0xff101720,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if (15..=17).contains(&i) {
             if let Some(mut surface)=tiny_skia::Pixmap::new(w as u32,t as u32){
                 let bg=if i==15{[16,23,32,255]}else if i==16{[37,50,68,255]}else{[72,217,176,255]};
@@ -178,7 +178,7 @@ mod platform {
                 result
             }
         }
-        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>,stats:Option<&str>,groups:&[crate::farming::Group]) {
+        pub fn update(&mut self, target: Option<isize>, state:State, seconds:u64,notice:Option<&str>,marker:Option<(i32,i32)>,keyboard:Option<u8>,bounds:Option<crate::vision::PanelRect>,stats:Option<&str>,manual:bool,groups:&[crate::farming::Group]) {
             unsafe {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
@@ -231,7 +231,7 @@ mod platform {
                     self.geometry[i] = Some((x,y,w,t));
                     changed=true;
                 }
-                let signature:Vec<_>=groups.iter().take(20).map(|g|(g.x+origin.x,g.y+origin.y,g.width,g.height,g.level>0&&g.xp>0)).collect();
+                let signature:Vec<_>=groups.iter().take(20).map(|g|(g.x+origin.x,g.y+origin.y,g.width,g.height,manual||g.level>0&&g.xp>0)).collect();
                 if signature!=self.group_signature {self.group_signature=signature;
                 for &bar in &self.group_bars {DestroyWindow(bar);} self.group_bars.clear();
                 if ClientToScreen(h,&mut origin)!=0 {
@@ -240,10 +240,12 @@ mod platform {
                         let good=g.level>0&&g.xp>0;
                         let color=if good&&n==0{0x00ffd065}else if good{0x0048d9b0}else{0x00ffa52e};
                         let colorref=((color&255)<<16)|(color&0xff00)|((color>>16)&255);
-                        for (xx,yy,ww,hh) in [(x,y,g.width,3),(x,y+g.height-3,g.width,3),(x,y,3,g.height),(x+g.width-3,y,3,g.height)]{
+                        let split=(g.width as f64*0.20).round() as i32;
+                        let regions=if manual{vec![(y,split,18),(y+split,g.height-split,19)]}else{vec![(y,g.height,if good{0}else{11})]};
+                        for (ry,rh,kind) in regions{if rh<3{continue;}for (xx,yy,ww,hh) in [(x,ry,g.width,3),(x,ry+rh-3,g.width,3),(x,ry,3,rh),(x+g.width-3,ry,3,rh)]{
                             let bar=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT,class.as_ptr(),std::ptr::null(),WS_POPUP,xx,yy,ww,hh,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
-                            if !bar.is_null(){let _=SetWindowDisplayAffinity(bar,0x11);let _=present(bar,if good{0}else{11},xx,yy,ww,hh,if n==0{State::Paused}else{State::Running},0,None,None,None);let _=colorref;SetWindowPos(bar,HWND_TOPMOST,xx,yy,ww,hh,SWP_NOACTIVATE|SWP_SHOWWINDOW);self.group_bars.push(bar);}
-                        }
+                            if !bar.is_null(){let _=SetWindowDisplayAffinity(bar,0x11);let _=present(bar,kind,xx,yy,ww,hh,if n==0{State::Paused}else{State::Running},0,None,None,None);let _=colorref;SetWindowPos(bar,HWND_TOPMOST,xx,yy,ww,hh,SWP_NOACTIVATE|SWP_SHOWWINDOW);self.group_bars.push(bar);}
+                        }}
                     }
                 }
                 }
@@ -257,6 +259,6 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>,_:Option<&str>,_:&[crate::farming::Group]) {} pub fn command(&mut self)->Option<super::Command> {None} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>, _:super::State, _:u64, _:Option<&str>, _:Option<(i32,i32)>,_:Option<u8>,_:Option<crate::vision::PanelRect>,_:Option<&str>,_:bool,_:&[crate::farming::Group]) {} pub fn command(&mut self)->Option<super::Command> {None} }
 }
 pub use platform::Outline;
