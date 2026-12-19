@@ -194,17 +194,17 @@ impl Session {
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
                 self.farm_keyboard_prompted=false;
                 if let Some(h)=self.target {match self.input.show_groups(h){
-                    Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z transmis : recherche des groupes".into();},
+                    Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z envoyé : vérifiez les bandeaux".into();},
                     Err(e)=>{self.farm_requested=false;self.farm_notice=e;}
                 }}
             }
         }
-        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(650)){
+        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(1200)){
             self.farm_since=None;
             if let Some(h)=self.target{let(tx,rx)=std::sync::mpsc::channel();self.farm_job=Some(rx);std::thread::spawn(move||{let result=if crate::input::game_active(h){vision::capture(Some(h)).and_then(|image|crate::farming::scan(&image))}else{Err("Jeu inactif".into())};let _=tx.send(result);});}
         }
         if let Some(rx)=&self.farm_job{match rx.try_recv(){
-            Ok(result)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice=match result{Ok(groups)=>groups.first().map(|g|format!("{} groupes ; meilleur : niv. {} / {} XP ({},{})",groups.len(),g.level,g.xp,g.x,g.y)).unwrap_or("Aucun groupe fiable".into()),Err(e)=>e};},
+            Ok(result)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice=match result{Ok(groups)=>groups.first().map(|g|format!("{} groupes ; meilleur : niv. {} / {} XP ({},{})",groups.len(),g.level,g.xp,g.x,g.y)).unwrap_or("Aucun bandeau reconnu : ouvrez Z manuellement puis testez la lecture".into()),Err(e)=>e};},
             Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice="Analyse interrompue".into();},_=>{}
         }}
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
