@@ -148,3 +148,6 @@ OCR externe Tesseract, régions proportionnelles et validation chromatique des i
 
 ## Etat v0.8.1
 Correction E0433 signalée sous Windows : import eframe::egui dans character_ocr.rs. Compilation à confirmer.
+
+## Etat v0.8.2
+HUD natif GDI en grille, pictogrammes dessinés sans dépendance ; zones OCR élargies, calibration à confirmer.
