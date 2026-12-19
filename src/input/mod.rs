@@ -458,3 +458,5 @@ fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
 #[cfg(not(windows))]
 fn character_key(_:isize,_:isize,_:usize)->Result<(),String>{Err("Windows requis".into())}
 
+
+pub fn click_monster(h:isize,x:i32,y:i32)->Result<String,String>{if !game_active(h)||emergency(){return Err("Jeu inactif ou F8".into());}execute(h,Method::Send,Action::Left,x,y,false)}
