@@ -65,3 +65,6 @@ Diagnostic clavier sur descendant sous les coordonnées souris, WM_CHAR séparé
 
 ## Etat v0.5.7
 Arrière-plan strict uniquement, SendMessage par défaut. Clavier non fonctionnel selon utilisateur ; privilégier les commandes graphiques. Compilation à vérifier.
+
+## Etat v0.5.8
+Refonte ergonomique du diagnostic souris, arrière-plan strict conservé. Validation Windows en attente.
