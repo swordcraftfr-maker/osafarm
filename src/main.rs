@@ -1,3 +1,4 @@
+mod character_ocr;
 mod vision;
 mod ui;
 mod overlay;
@@ -124,7 +125,7 @@ impl eframe::App for App {
                 ui.separator();
             }
             if self.page==0 || self.page==1 {
-                ui.heading("Personnage");
+                ui.heading("Personnage");if ui.button("Actualiser les caractéristiques").clicked(){s.refresh_character();}ui.label(&s.ocr_status);for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(format!("{label} : {}",s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into())));} 
                 if self.page==1 {
                     ui.horizontal(|ui| {ui.label("Nom (manuel)");ui.text_edit_singleline(&mut s.character.name);});
                 }
@@ -139,7 +140,7 @@ impl eframe::App for App {
                     ui::metric(&mut cols[2],"PM",&s.character.mp.map(|v|v.to_string()).unwrap_or("Inconnus".into()));
                 });
                 ui.label("Données propres à cette session. OCR non implémenté.");
-            } else if self.page==2 {ui.heading("Test de détection du personnage");ui.label("Fermez le panneau Caractéristiques avant le test, puis activez le jeu.");if ui.add_enabled(s.target.is_some(),egui::Button::new(if s.panel_test {"Arrêter le test"}else{"Démarrer le test de détection"})).clicked(){s.toggle_panel_test();}ui.label(&s.panel_message);ui.label("Détection visuelle expérimentale ; OCR non implémenté.");}
+            } else if self.page==2 {ui.heading("Test de détection du personnage");ui.label("Fermez le panneau Caractéristiques avant le test, puis activez le jeu.");if ui.add_enabled(s.target.is_some(),egui::Button::new(if s.panel_test {"Arrêter le test"}else{"Démarrer le test de détection"})).clicked(){s.toggle_panel_test();}ui.label(&s.panel_message);ui.label("OCR Tesseract : nom et six caractéristiques.");if ui.button("Actualiser le personnage").clicked(){s.refresh_character();}ui.label(&s.ocr_status);}
             else if self.page==9 {self.shortcuts.ui(ui);}
             else if self.page==10 {s.input.ui(ui,s.target);}
             else {ui.label("Module non implémenté.");}
