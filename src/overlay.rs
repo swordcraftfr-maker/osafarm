@@ -1,7 +1,19 @@
+#[derive(Clone, Copy)]
+pub enum Command { Start, Pause, Stop }
 #[cfg(windows)]
 mod platform {
     use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
     use windows_sys::Win32::Graphics::Dwm::DwmFlush;
+    use super::Command;
+    unsafe extern "system" fn control_proc(h:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
+        match msg {
+            WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
+            WM_LBUTTONUP => { SetWindowLongPtrW(h,GWLP_USERDATA,1); return 0; }
+            WM_LBUTTONDOWN => return 0,
+            _ => {}
+        }
+        DefWindowProcW(h,msg,wp,lp)
+    }
     unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32) -> bool {
         let dc=CreateCompatibleDC(std::ptr::null_mut());
         if dc.is_null() { return false; }
@@ -16,7 +28,14 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(if i==4 {0xff10151f} else {0xff48d9b0});
+        pixels.fill(match i {4=>0xff10151f,5=>0xff186957,6=>0xff644d23,7=>0xff703039,_=>0xff48d9b0});
+        if i>=5 {
+            for yy in 0..t { for xx in 0..w {
+                let dx=xx-w/2; let dy=yy-t/2;
+                let mark=match i {5=> dx>=-5 && dx<=6 && dy.abs()<= (6-dx)/2,6=>dy.abs()<=6 && (dx.abs()==2 || dx.abs()==3 || dx.abs()==4),_=>dx.abs()<=5 && dy.abs()<=5};
+                if mark {pixels[(yy*w+xx) as usize]=0xfff7ede5;}
+            }}
+        }
         if i==4 {
             for yy in 0..t { for xx in 0..w {
                 if xx<4 || (xx-18).abs()+(yy-16).abs()<=8 { pixels[(yy*w+xx) as usize]=0xff48d9b0; }
@@ -34,14 +53,27 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 5], geometry: [Option<(i32,i32,i32,i32)>; 5] }
+    pub struct Outline { bars: [HWND; 8], geometry: [Option<(i32,i32,i32,i32)>; 8] }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 5], geometry: [None; 5] } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 8], geometry: [None; 8] } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 5];
+            self.geometry = [None; 8];
+        }
+        pub fn command(&mut self)->Option<Command> {
+            unsafe {
+                let mut result=None;
+                for i in 5..8 {
+                    let h=self.bars[i];
+                    if !h.is_null() && GetWindowLongPtrW(h,GWLP_USERDATA)!=0 {
+                        SetWindowLongPtrW(h,GWLP_USERDATA,0);
+                        if self.geometry[i].is_some() {result=Some(match i {5=>Command::Start,6=>Command::Pause,_=>Command::Stop});}
+                    }
+                }
+                result
+            }
         }
         pub fn update(&mut self, target: Option<isize>) {
             unsafe {
@@ -52,19 +84,22 @@ mod platform {
                 let w=r.right-r.left; let t=r.bottom-r.top;
                 if w<8 || t<8 { self.hide(); return; }
                 let class: Vec<u16> = "STATIC".encode_utf16().chain(Some(0)).collect();
-                let logo_fits = w >= 180 && t >= 80;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,156,32)];
-                let mut cursor: POINT = std::mem::zeroed();
-                let cursor_ok = GetCursorPos(&mut cursor)!=0;
+                let controls:Vec<u16>="OsaFarmControls".encode_utf16().chain(Some(0)).collect();
+                let mut wc:WNDCLASSW=std::mem::zeroed();
+                wc.lpfnWndProc=Some(control_proc);
+                wc.lpszClassName=controls.as_ptr();
+                RegisterClassW(&wc);
+                let logo_fits = w >= 270 && t >= 80;
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,156,32),(r.left+170,r.top+36,28,32),(r.left+200,r.top+36,28,32),(r.left+230,r.top+36,28,32)];
                 let mut changed=false;
                 for (i,(x,y,w,t)) in positions.into_iter().enumerate() {
                     if self.bars[i].is_null() {
-                        self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW, class.as_ptr(), std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
+                        self.bars[i]=CreateWindowExW(WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|if i<5 {WS_EX_TRANSPARENT} else {0}, if i<5 {class.as_ptr()} else {controls.as_ptr()}, std::ptr::null(), WS_POPUP, x,y,w,t,std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null());
                         if self.bars[i].is_null() { continue; }
                         
                     }
                     let bar=self.bars[i];
-                    if i==4 && (!logo_fits || (cursor_ok && cursor.x>=x-8 && cursor.x<x+w+8 && cursor.y>=y-8 && cursor.y<y+t+8)) {
+                    if i>=4 && !logo_fits {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
@@ -83,6 +118,6 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     #[derive(Default)] pub struct Outline;
-    impl Outline { pub fn update(&mut self, _: Option<isize>) {} }
+    impl Outline { pub fn update(&mut self, _: Option<isize>) {} pub fn command(&mut self)->Option<super::Command> {None} }
 }
 pub use platform::Outline;
