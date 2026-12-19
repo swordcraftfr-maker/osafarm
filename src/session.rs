@@ -270,10 +270,10 @@ impl Session {
  self.farm_notice="Chargement de la carte : attente".into();
  }else{
  if self.map_loading{self.map_stable=self.map_stable.saturating_add(1);if self.map_stable>=4{self.map_loading=false;self.log_event("TRANSITION MAP_STABLE");}}
- let hud_turn=!self.map_loading&&crate::farming::turn_visual_candidate(&image);
- let placement=!self.ready_sent&&!hud_turn&&crate::farming::placement_visible(&image);
- if placement || (hud_turn&&self.combat_pending) {self.spell_in_combat=true;}
- if placement||hud_turn {self.engage_at=None;}
+ let hud_turn=self.combat_pending&&!self.map_loading&&crate::farming::turn_visual_candidate(&image);
+ let placement=!self.ready_sent&&crate::farming::placement_visible(&image);
+ if self.combat_pending&&(placement||hud_turn) {self.spell_in_combat=true;}
+ if self.combat_pending&&((placement&&self.placement_frames>=1)||(hud_turn&&!placement)) {self.engage_at=None;}
  if self.engage_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(12))&&!self.map_loading&&!placement&&!hud_turn {self.engage_at=None;self.combat_pending=false;self.ready_sent=false;self.ready_at=None;self.engage_armed=false;self.log_event("ENGAGEMENT TIMEOUT");self.farm_notice="Engagement non confirmé : réarmez après vérification".into();}
  // A session can be armed after combat has already started.
  if hud_turn && !placement && self.engage_armed && self.running() && self.combat_pending && self.ready_at.is_none() {
@@ -341,8 +341,8 @@ impl Session {
  }
  if let Some(at)=self.escape_at{if at.elapsed()<Duration::from_secs(5){self.farm_notice=format!("Retour carte : attente {} s",5-at.elapsed().as_secs());}else if self.combat_pending{self.farm_notice=format!("Retour carte : confirmation {}/4",self.result_clear);}}
  if self.result_seen&&self.result_clear>=4&&self.victory_ocr.is_none()&&!self.map_loading&&!placement&&!victory&&self.escape_at.map_or(true,|at|at.elapsed()>=Duration::from_secs(5)){self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.spell_in_combat=false;self.farm_notice="Résultat fermé : reprise de la recherche".into();self.log_event("TRANSITION RESULT_CLOSED");}
-                            if self.engage_armed&&!hud_turn&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
-                            if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&self.input.keyboard_ready(h)&&self.input.keyboard_panel().is_none(){
+                            if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
+                            if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!victory&&self.running()&&!self.input.emergency_pressed()&&self.input.keyboard_ready(h)&&self.input.keyboard_panel().is_none()&&(!placement||!candidates.is_empty()){
                                 self.farm_notice=format!("Recherche : {} candidats",candidates.len());if let Some(g)=candidates.first(){self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.engage_at=Some(Instant::now());self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.ready_sent=false;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
                             }
                         }
