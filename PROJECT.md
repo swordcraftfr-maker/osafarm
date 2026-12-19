@@ -274,3 +274,6 @@ Sélection des huit premiers emplacements d’invocation sur overlay. Masque en 
 
 ## Etat v0.12.1
 Overlay relié au profil de raccourcis existant, ordre numérique des 24 sorts. Configuration en mémoire, exécution non implémentée. Validation Windows requise.
+
+## Etat v0.12.2
+Calibration manuelle et miniatures statiques par session. Pas de persistance ni exécution des sorts. Validation Windows requise.
