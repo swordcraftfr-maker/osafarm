@@ -31,14 +31,14 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {16|17=>0xff205e50,15=>0xff18212e,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
+        pixels.fill(match i {16=>0xff253244,17=>0xff48d9b0,15=>0xff101720,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if i==15 {
             let parts:Vec<&str>=stats.unwrap_or("").split('|').collect();
             let labels=["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"];
             let colors=[0xffef5264,0xffc5a35b,0xffff9848,0xff65caff,0xff8bc76c,0xffb090ed];
-            let mut values=Vec::new();for line in parts.iter().skip(1){for v in line.split_whitespace().skip(1).step_by(2){values.push(v);}}
-            for n in 0..6 {let xx=10+(n%2) as i32*146;let yy=43+(n/2) as i32*49;
-                for py in yy..yy+43 {for px in xx..xx+140 {pixels[(py*w+px) as usize]=0xff253244;}}
+            let mut values=Vec::new();for line in parts.iter().skip(1).take(3){for v in line.split_whitespace().skip(1).step_by(2){values.push(v);}}
+            for n in 0..6 {let xx=10+(n%3) as i32*98;let yy=48+(n/3) as i32*78;
+                for py in yy..yy+72 {for px in xx..xx+92 {let dx=(xx+7-px).max(px-(xx+84)).max(0);let dy=(yy+7-py).max(py-(yy+64)).max(0);if dx*dx+dy*dy<=49{pixels[(py*w+px) as usize]=0xff1c2633;}}}
                 // Original elemental line icons, antialiased by 4x coverage.
                 let paths: &[&[(i32,i32)]] = &[&[(12,21),(3,12),(2,8),(4,4),(8,3),(12,7),(16,3),(20,4),(22,8),(21,12),(12,21)],&[(2,21),(10,4),(22,21),(2,21),(-1,-1),(7,10),(10,13),(13,9)],&[(12,2),(13,8),(17,5),(21,13),(20,18),(16,22),(8,22),(4,18),(3,13),(8,7),(8,13),(12,9),(12,2),(-1,-1),(12,21),(9,17),(12,13),(15,17),(12,21)],&[(12,2),(5,11),(3,15),(4,19),(8,22),(16,22),(20,19),(21,15),(19,11),(12,2),(-1,-1),(7,15),(7,18),(10,19)],&[(2,8),(15,8),(18,7),(19,5),(18,3),(15,3),(13,5),(-1,-1),(2,12),(20,12),(22,14),(21,16),(18,16),(-1,-1),(2,16),(11,16),(14,18),(13,21),(10,21)],&[(12,5),(9,2),(5,3),(4,6),(2,9),(3,13),(2,16),(5,20),(9,21),(12,18),(15,21),(19,20),(22,16),(21,13),(22,9),(20,6),(19,3),(15,2),(12,5),(12,18),(-1,-1),(5,7),(8,8),(8,12),(5,14),(-1,-1),(19,7),(16,8),(16,12),(19,14),(-1,-1),(8,16),(12,14),(16,16)]];
                 GdiFlush();
@@ -48,7 +48,7 @@ mod platform {
                         let px=ix as f32+(sx as f32+0.5)/4.0;let py=iy as f32+(sy as f32+0.5)/4.0;
                         if paths[n].windows(2).any(|seg|{let (a,b)=(seg[0],seg[1]);if a.0<0||b.0<0{return false;}let (ax,ay)=(a.0 as f32,a.1 as f32);let (dx,dy)=(b.0 as f32-ax,b.1 as f32-ay);let q=((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy).max(0.001);let q=q.clamp(0.0,1.0);(px-ax-q*dx).powi(2)+(py-ay-q*dy).powi(2)<=1.15}){coverage+=1;}
                     }}
-                    let index=((yy+9+iy)*w+xx+4+ix) as usize;let bg=pixels[index];let fg=colors[n];let mut out=0xff000000;
+                    let index=((yy+5+iy)*w+xx+34+ix) as usize;let bg=pixels[index];let fg=colors[n];let mut out=0xff000000;
                     for shift in [0,8,16]{out|=((((bg>>shift)&255)*(16-coverage)+((fg>>shift)&255)*coverage)/16)<<shift;}
                     pixels[index]=out;
                 }}
@@ -57,13 +57,13 @@ mod platform {
             let font=CreateFontW(-17,0,0,0,600,0,0,0,1,0,0,0,0,std::ptr::null());
             let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};
             SetTextColor(dc,0x00ffffff);let name:Vec<u16>=parts.first().copied().unwrap_or("Personnage").encode_utf16().take(19).collect();TextOutW(dc,12,10,name.as_ptr(),name.len() as i32);
-            for n in 0..6 {let xx=10+(n%2) as i32*146;let yy=43+(n/2) as i32*49;
-                SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();TextOutW(dc,xx+31,yy+2,label.as_ptr(),label.len() as i32);
-                SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();TextOutW(dc,xx+31,yy+20,value.as_ptr(),value.len() as i32);
+            for n in 0..6 {let xx=10+(n%3) as i32*98;let yy=48+(n/3) as i32*78;
+                SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();TextOutW(dc,xx+5,yy+49,label.as_ptr(),label.len() as i32);
+                SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();TextOutW(dc,xx+30,yy+29,value.as_ptr(),value.len() as i32);
             }
-            if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
+            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="COMBAT AUTOMATIQUE".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().take(43).collect();TextOutW(dc,12,238,msg.as_ptr(),msg.len() as i32);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
         }
-        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {"Combat auto"}else{"Actualiser"}).encode_utf16().collect();TextOutW(dc,15,5,text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
+        if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.ends_with("|1")){"Annuler le combat auto"}else{"Lancer le combat auto"}}else{"Actualiser"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
         if i==5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
@@ -188,7 +188,7 @@ mod platform {
                 let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
                 let mut origin=POINT{x:0,y:0};let bounds_ok=bounds.is_some() && ClientToScreen(h,&mut origin)!=0;
                 let (bx,by,bw,bh)=bounds.unwrap_or((0,0,4,4));let bx=bx+origin.x;let by=by+origin.y;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+138,312,200),(r.left+210,r.top+145,106,28),(r.left+12,r.top+342,312,32)];
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+138,312,290),(r.left+210,r.top+145,106,28),(r.left+12,r.top+432,312,38)];
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -208,11 +208,11 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<380)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<480)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
-                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !(i==15 && self.stats.as_deref()!=stats) && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
+                    if self.geometry[i] == Some((x,y,w,t)) && !(i==4 && visual_changed) && !state_changed && !([15,17].contains(&i) && self.stats.as_deref()!=stats) && !(i==6 && self.notice.as_deref()!=notice) && !((8..=10).contains(&i) && self.panel!=panel) { continue; }
                     if !present(bar,i,x,y,w,t,state,seconds,notice,panel,stats) { complete=false; continue; }
                     if SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW)==0 { complete=false; continue; }
                     self.geometry[i] = Some((x,y,w,t));
