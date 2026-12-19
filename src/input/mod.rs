@@ -6,7 +6,7 @@ enum Method { Post, Send, Physical }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action { Left, Right, Double }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Mode { Foreground, Background, Activate }
+enum Mode { Background }
 pub struct Diagnostic {
     key_pending:Option<(Instant,isize,Method,bool,i32,i32)>,
     mode:Mode, method: Method, action: Action, x:i32, y:i32, vm:bool,
@@ -16,7 +16,7 @@ pub struct Diagnostic {
     armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {key_pending:None,mode:Mode::Foreground,method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
+    fn default()->Self { Self {key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
     pub fn cancel(&mut self) { self.armed=false; if self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
@@ -52,14 +52,11 @@ impl Diagnostic {
     }
     pub fn ui(&mut self,ui:&mut egui::Ui,target:Option<isize>) {
         ui.label("Test manuel unique. Aucune répétition automatique.");
-        if ui.horizontal(|ui| { let mut changed=false; changed |= ui.selectable_value(&mut self.mode,Mode::Foreground,"Premier plan").changed(); changed |= ui.selectable_value(&mut self.mode,Mode::Background,"Arrière-plan strict").changed(); changed |= ui.selectable_value(&mut self.mode,Mode::Activate,"Activation temporaire").changed(); changed }).inner {self.cancel();}
-        if self.mode==Mode::Background && self.method==Method::Physical {self.method=Method::Post;}
-        if self.mode==Mode::Activate {self.method=Method::Physical;}
-        ui.label("Arrière-plan : messages uniquement. Activation : SendInput et retour du focus si possible.");
+        ui.label("Arrière-plan strict — aucun déplacement de souris ni activation.");
+        self.mode=Mode::Background;
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.method,Method::Post,"PostMessage");
             ui.selectable_value(&mut self.method,Method::Send,"SendMessage");
-            if self.mode!=Mode::Background {ui.selectable_value(&mut self.method,Method::Physical,"SendInput");}
         });
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.action,Action::Left,"Gauche");
@@ -67,8 +64,6 @@ impl Diagnostic {
             ui.selectable_value(&mut self.action,Action::Double,"Double");
         });
         ui.horizontal(|ui| {ui.label("X client");ui.add(egui::DragValue::new(&mut self.x));ui.label("Y client");ui.add(egui::DragValue::new(&mut self.y));});
-        if self.mode==Mode::Activate {self.method=Method::Physical;}
-        if self.method==Method::Physical {ui.checkbox(&mut self.vm,"J’autorise le déplacement temporaire de ma souris (VM non requise).");}
         ui.label("Armez le test, placez la souris dans le jeu, puis appuyez sur ² (ou F9).");
         if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none() && (self.method!=Method::Physical || self.vm),egui::Button::new(if self.armed {"Désarmer"} else {"Armer le raccourci"})).clicked(){self.armed=!self.armed;}
         if self.armed {ui.label("Test armé : ² / F9");}
@@ -77,11 +72,8 @@ impl Diagnostic {
             self.armed=false; if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y,self.mode));}
         }
         if let Some((at,..))=self.pending {ui.label(format!("Test dans {:.1} s — F8 pour annuler",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler").clicked(){self.cancel();}}
-        ui.separator();ui.heading("Clavier en arrière-plan");
-        ui.label("Inventaire : touche I, sans activation du jeu.");
-        ui.label("Utilise les coordonnées du dernier ciblage souris. Viser une zone de jeu, pas un champ de texte.");
-        ui.horizontal_wrapped(|ui| {for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none(),egui::Button::new(label)).clicked(){self.armed=false;if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}}}});
-        if let Some((at,..))=self.key_pending {ui.label(format!("Clavier dans {:.1} s",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler clavier").clicked(){self.cancel();}}
+        ui.separator();ui.heading("Inventaire");
+        ui.label("Le clavier arrière-plan est ignoré par le client testé. Ciblez directement son icône avec ² / F9.");
         ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
         egui::ScrollArea::vertical().max_height(240.0).show(ui,|ui|{for line in self.log.iter().rev(){ui.label(line);}});
     }
@@ -152,24 +144,9 @@ fn execute(_:isize,_:Method,_:Action,_:i32,_:i32,_:bool)->Result<String,String>{
 
 #[cfg(windows)]
 fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,mode:Mode)->Result<String,String>{
-    use windows_sys::Win32::UI::WindowsAndMessaging::*;
-    if mode==Mode::Background {
-        if m==Method::Physical {return Err("SendInput incompatible avec arrière-plan strict".into());}
-        return execute(h,m,a,x,y,true);
-    }
-    if mode==Mode::Foreground {return execute(h,m,a,x,y,false);}
-    unsafe {
-        let target=h as windows_sys::Win32::Foundation::HWND;
-        if IsWindow(target)==0 || IsWindowVisible(target)==0 || IsIconic(target)!=0 || emergency(){return Err("Cible indisponible".into());}
-        let previous=GetForegroundWindow();
-        if previous!=target {let _=SetForegroundWindow(target);}
-        let result=execute(h,m,a,x,y,false);
-        if previous!=target && !previous.is_null() && IsWindow(previous)!=0 && GetForegroundWindow()==target {
-            let _=SetForegroundWindow(previous);
-        }
-        let restored=GetForegroundWindow()==previous;
-        result.map(|s|format!("{s} ; focus restauré={restored}")).map_err(|s|format!("{s} ; focus restauré={restored}"))
-    }
+    let _=mode;
+    if m==Method::Physical {return Err("SendInput incompatible avec arrière-plan strict".into());}
+    execute(h,m,a,x,y,true)
 }
 #[cfg(not(windows))]
 fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,_:Mode)->Result<String,String>{execute(h,m,a,x,y,false)}
