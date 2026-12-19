@@ -218,3 +218,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.9.3
 - Rendu vectoriel tiny-skia du HUD et centrage des statistiques.
+
+## 0.9.4
+- Diagnostic et déclenchement partagé de Combat auto.
