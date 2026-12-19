@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+- Boutons lecture, pause et arret sur le bandeau du jeu.
+- Bandeau permanent, commandes propres a la session selectionnee.
+- Rendu BGRA/DWM conserve ; validation Windows en attente.
+
+
 ## 0.4.1
 - Cartes de session avec etat lisible et indicateur vectoriel.
 - Creation explicite et confirmation avant fermeture.
