@@ -105,3 +105,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.6.1
 - Cartes adaptatives, recherche et catégories de raccourcis.
+
+## 0.6.2
+- Correction du débordement horizontal des cartes de raccourcis.
