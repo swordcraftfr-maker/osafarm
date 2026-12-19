@@ -26,7 +26,7 @@ mod platform {
                         SetLayeredWindowAttributes(self.bars[i],0,255,LWA_ALPHA);
                     }
                     let bar=self.bars[i];
-                    SetWindowPos(bar, h,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+                    SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW);
                     let dc=GetDC(bar);
                     if !dc.is_null() {
                         let brush=CreateSolidBrush(0x000000ff);
