@@ -219,6 +219,19 @@ enum DecisionCommand { #[default] None, ToggleEngagement, ConfirmEnd }
 enum CombatInput<'a> { Key(&'a str), Click(i32,i32) }
 const COMBAT_CAPTURE_PERIOD: Duration = Duration::from_millis(250);
 const READY_RETRY_PERIOD: Duration = Duration::from_millis(750);
+const ENGAGEMENT_TIMEOUT: Duration = Duration::from_secs(4);
+const ENGAGEMENT_MAX_ATTEMPTS: usize = 2;
+
+#[derive(Clone, Copy)]
+struct MonsterPoint { x:i32, y:i32, size:[usize;2] }
+
+impl MonsterPoint {
+    fn near(self, other:Self) -> bool {
+        self.size==other.size
+            && self.x.abs_diff(other.x) as usize <= self.size[0]/50
+            && self.y.abs_diff(other.y) as usize <= self.size[1]/50
+    }
+}
 
 fn send_combat_input(input:&crate::input::Diagnostic,h:isize,action:CombatInput<'_>) -> Result<(),String> {
     match action {
@@ -244,6 +257,8 @@ pub struct Session {
     in_combat:bool,
     missing_combat_frames:u8,
     engage_at:Option<Instant>,
+    engagement_seen:Vec<MonsterPoint>,
+    engagement_tried:Vec<MonsterPoint>,
     ready_sent:bool,
     end_turn_sent:bool,
     map_loading:bool,
@@ -306,6 +321,7 @@ impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, invocation_no_target:None,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
+        engagement_seen:Vec::new(),engagement_tried:Vec::new(),
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
@@ -346,7 +362,7 @@ impl Session {
     pub fn farm_results(&self)->&[crate::farming::Group]{&self.farm_groups}
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Analyse demandée".into();if !self.running()&&!self.selection_paused{self.start();}}
-    fn cancel_farm(&mut self){self.engage_at=None;self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
+    fn cancel_farm(&mut self){self.reset_engagement_attempts();self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
     fn cancel_panel(&mut self){
         if self.ocr_busy(){self.ocr_status="Lecture annulée".into();}
         self.ocr_job=None;self.ocr_requested=false;self.panel_test=false;self.panel_open_pending=false;self.panel=None;
@@ -429,7 +445,7 @@ impl Session {
         if selected&&foreground&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){if valid_spell_rect(image.size,a,p) {let w=image.size[0];let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
         self.spell_key_down=down;
         if !selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
-        if !selected{self.farm_manual_at=None;self.farm_manual_boxes.clear();}
+        if !selected{self.farm_manual_at=None;self.farm_manual_boxes.clear();self.engagement_seen.clear();}
         let engagement_notice=self.decision_tick(selected,emergency,command_for_decision,shortcuts,
             |h|vision::capture(Some(h)),send_combat_input);
         let ready=self.target.is_some_and(|h|self.input.keyboard_ready(h));
@@ -609,7 +625,10 @@ impl Session {
             !victory && self.missing_combat_frames<4
         } else {positive};
         if self.in_combat!=was_in_combat {
-            self.engage_at=None;
+            if let Some(at)=self.engage_at {
+                self.log_event(&format!("ENGAGEMENT CONFIRMED elapsed_ms={}",at.elapsed().as_millis()));
+            }
+            self.reset_engagement_attempts();
             self.send_error=None;
             self.reset_combat_actions();
         }
@@ -617,6 +636,7 @@ impl Session {
     }
 
     fn farm_frame_unavailable(&mut self) {
+        self.engagement_seen.clear();
         self.observe_action_button(false);
         self.placement_frames=0;
         self.missing_combat_frames=0;
@@ -680,9 +700,10 @@ impl Session {
             }
         } else if !grey && !result && !self.map_loading {
             self.result_seen=false;
-            if act {self.engagement_frame(h,image);}
+            if act {self.engagement_frame(h,image,send);} else {self.engagement_seen.clear();}
             return true;
         }
+        self.engagement_seen.clear();
         false
     }
 
@@ -707,7 +728,14 @@ impl Session {
         false
     }
 
-    fn engagement_frame(&mut self, h:isize, image:&eframe::egui::ColorImage) {
+    fn reset_engagement_attempts(&mut self) {
+        self.engage_at=None;
+        self.engagement_seen.clear();
+        self.engagement_tried.clear();
+    }
+
+    fn engagement_frame(&mut self, h:isize, image:&eframe::egui::ColorImage,
+                        send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
         use crate::farming;
         if self.farm_manual {
             self.farm_manual_boxes=if self.monster_test {farming::monster_boxes(image)} else {farming::manual_boxes(image)};
@@ -724,29 +752,40 @@ impl Session {
             return;
         }
         if !self.engage_armed {return;}
-        if let Some(at)=self.engage_at {
-            if at.elapsed()>=Duration::from_secs(12) {
-                self.engage_at=None;
-                self.engage_armed=false;
-                self.log_event("ENGAGEMENT TIMEOUT");
-                self.farm_notice="Engagement non confirmé : réarmez après vérification".into();
-            }
-            return;
-        }
         let candidates=farming::monster_boxes(image);
         self.monster_count=Some(candidates.len());
-        if !self.input.keyboard_ready(h) {
-            self.farm_notice="Validez le clavier dans Souris et entrées avant engagement".into();
-        } else {
-            self.farm_notice=format!("Recherche : {} candidats",candidates.len());
-            if let Some(g)=candidates.first() {
-                self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));
-                self.farm_notice=match self.record_send(crate::input::click_monster(h,g.x,g.y+g.height/2)) {
-                    Ok(_)=>{self.engage_at=Some(Instant::now());"Clic transmis : attente placement".into()},
-                    Err(_)=>{self.engage_armed=false;"Engagement désactivé après échec".into()},
-                };
-            }
+        let points=candidates.iter().map(|g|MonsterPoint{x:g.x,y:g.y+g.height/2,size:image.size}).collect();
+        self.try_engagement(h,points,Instant::now(),send);
+    }
+
+    fn try_engagement(&mut self,h:isize,points:Vec<MonsterPoint>,now:Instant,
+                      send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
+        let seen=std::mem::replace(&mut self.engagement_seen,points);
+        if let Some(at)=self.engage_at {
+            let elapsed=now.saturating_duration_since(at);
+            if elapsed<ENGAGEMENT_TIMEOUT {return;}
+            self.engage_at=None;
+            self.log_event(&format!("ENGAGEMENT TIMEOUT attempt={} elapsed_ms={}",self.engagement_tried.len(),elapsed.as_millis()));
         }
+        if self.engagement_tried.len()>=ENGAGEMENT_MAX_ATTEMPTS {
+            self.engage_armed=false;
+            self.farm_notice="Engagement arrêté après deux essais non confirmés".into();
+            return;
+        }
+        let candidate=self.engagement_seen.iter().find(|p|seen.iter().any(|q|p.near(*q))
+            && !self.engagement_tried.iter().any(|q|p.near(*q))).copied();
+        let Some(p)=candidate else {
+            self.farm_notice=if self.engagement_tried.is_empty(){format!("Recherche : {} candidats, attente de confirmation",self.engagement_seen.len())}
+                else {"Clic non confirmé : recherche d’un autre groupe".into()};
+            return;
+        };
+        self.engagement_tried.push(p);
+        let result=send(&self.input,h,CombatInput::Click(p.x,p.y));
+        self.log_event(&format!("ACTION CLICK attempt={} x={} y={} candidates={} result={result:?}",self.engagement_tried.len(),p.x,p.y,self.engagement_seen.len()));
+        self.farm_notice=match self.record_send(result) {
+            Ok(())=>{self.engage_at=Some(now);"Clic transmis : attente placement".into()},
+            Err(_)=>{self.engage_armed=false;"Engagement désactivé : envoi du clic refusé".into()},
+        };
     }
 
     fn combat_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile,
@@ -857,6 +896,7 @@ impl Session {
             // The combat state is untouched and no monster click is sent, so the
             // switch can no longer lock the automation out for the whole fight.
             self.engage_armed=arm;
+            self.reset_engagement_attempts();
             if !arm {self.invocation_pending=None;}
             self.farm_notice=if arm {"Engagement armé pour le prochain combat"}else{"Engagement désactivé"}.into();
             return;
@@ -1210,6 +1250,56 @@ mod tests {
             assert_eq!(sent.get(),n.min(3));
         }
         assert!(s.farm_status().contains("trois tentatives"));
+    }
+
+    #[test]
+    fn engagement_tries_only_distinct_stable_groups_then_stops() {
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        let pt=|x|MonsterPoint{x,y:300,size:[1000,720]};
+        let start=Instant::now();
+        let sent=std::cell::RefCell::new(Vec::new());
+        let send=|_:&crate::input::Diagnostic,_:isize,input:CombatInput<'_>| {
+            let CombatInput::Click(x,_) = input else {panic!("une touche a été envoyée");};
+            sent.borrow_mut().push(x);
+            Ok(())
+        };
+        s.try_engagement(1,vec![pt(500)],start,&send);
+        assert!(sent.borrow().is_empty());
+        s.try_engagement(1,vec![pt(501),pt(680)],start,&send);
+        assert_eq!(*sent.borrow(),[501]);
+        let later=start+ENGAGEMENT_TIMEOUT;
+        s.try_engagement(1,vec![pt(500),pt(681)],later-Duration::from_millis(1),&send);
+        assert_eq!(*sent.borrow(),[501]);
+        s.try_engagement(1,vec![pt(500),pt(680)],later,&send);
+        assert_eq!(*sent.borrow(),[501,680]);
+        let deadline=later+ENGAGEMENT_TIMEOUT;
+        s.try_engagement(1,vec![pt(500),pt(680),pt(800)],deadline,&send);
+        assert!(!s.engage_armed);
+        assert_eq!(*sent.borrow(),[501,680]);
+    }
+
+    #[test]
+    fn engagement_resets_after_confirmation_and_ignores_invalid_frames() {
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        let point=MonsterPoint{x:500,y:300,size:[1000,720]};
+        let now=Instant::now();
+        let calls=std::cell::Cell::new(0);
+        let send=|_:&crate::input::Diagnostic,_:isize,_:CombatInput<'_>|{calls.set(calls.get()+1);Ok(())};
+        s.try_engagement(1,vec![point],now,&send);
+        s.farm_frame_unavailable();
+        s.try_engagement(1,vec![point],now,&send);
+        assert_eq!(calls.get(),0);
+        s.try_engagement(1,vec![point],now,&send);
+        assert_eq!(calls.get(),1);
+        assert!(s.observe_combat(true,false,true,false));
+        assert!(s.engage_at.is_none() && s.engagement_tried.is_empty());
+        assert!(!s.observe_combat(false,false,false,true));
+        s.try_engagement(1,vec![point],now,&send);
+        assert_eq!(calls.get(),1);
+        s.try_engagement(1,vec![point],now,&send);
+        assert_eq!(calls.get(),2);
     }
 
     #[test]

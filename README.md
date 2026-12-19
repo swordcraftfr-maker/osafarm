@@ -16,6 +16,8 @@ Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il v
 
 L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z. Si la carte n’est plus confirmée pendant le maintien, la demande s’arrête et Z n’est pas renvoyé automatiquement.
 
+Sur la carte, l’engagement attend deux captures concordantes avant le premier clic. Si aucun combat n’est confirmé sous 4 s, il cherche un autre groupe stable, sans recliquer au même endroit. Un deuxième clic non confirmé, ou un envoi refusé par Windows, demande un réarmement manuel. Le journal distingue `ACTION CLICK`, `ENGAGEMENT CONFIRMED` et `ENGAGEMENT TIMEOUT`.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
