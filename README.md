@@ -1,4 +1,4 @@
-# OsaFarm 0.5.0
+# OsaFarm 0.5.1
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -30,3 +30,5 @@ Version 0.4.6 : maintenir Ctrl pour garder le bandeau visible et utiliser le bou
 
 ## Diagnostic des entrées
 Tests manuels PostMessage, SendMessageTimeout et SendInput. Coordonnées client, délai 3 secondes, F8 annule avant émission. SendInput exige confirmation VM et cible active. Retour API ne confirme pas réaction du jeu. Compilation non vérifiée.
+
+Version 0.5.1 : avertissement overlay avant et après test, erreurs Win32 et validation des fenêtres enfants pour SendInput. Réaction du jeu non confirmée.
