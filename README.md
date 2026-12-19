@@ -98,3 +98,5 @@ Version 0.7.11 : filtre chromatique bleu-violet calibré sur deux captures et fe
 Version 0.7.12 : recherche prioritaire du bandeau de titre et validation de la surface interne, avec ancien détecteur en secours. Validation Windows requise.
 
 Version 0.8.0 : OCR expérimental du nom et des six caractéristiques, HUD et actualisation. Installer Tesseract OCR avec eng.traineddata et ajouter tesseract.exe au PATH. Fermer C avant actualisation si le panneau n'est pas détecté. Validation Windows requise.
+
+Version 0.8.1 : correction de l'import egui dans le module OCR (E0433). Recompilation Windows requise.
