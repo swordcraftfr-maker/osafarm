@@ -130,3 +130,5 @@ Version 0.9.1 : demande Combat auto conservée pendant une perte de focus ou de 
 Version 0.9.2 : HUD compact trois colonnes, état farming et clavier intégrés, bouton contextuel. Validation visuelle Windows requise.
 
 Version 0.9.3 : tiny-skia 0.11.4 pour les surfaces vectorielles du HUD ; texte GDI et fenêtres Win32 conservés. Validation Windows requise.
+
+Version 0.9.4 : Combat auto démarre la session si nécessaire ; commande de diagnostic alternative dans Souris et entrées, état visible.
