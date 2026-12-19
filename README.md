@@ -107,3 +107,6 @@ Version 0.8.3 : bouton Actualiser sur le HUD, pictogrammes système Windows. Val
 
 ## OCR v0.8.4
 Lancer.cmd et Update-Test.cmd provisionnent automatiquement Tesseract 5.5.0 et le modèle anglais figé dans runtime/ocr/5.5.0. Internet nécessaire au premier lancement ; aucun PATH requis. Installation silencieuse NSIS, pouvant demander une élévation Windows. Les empreintes SHA256 du téléchargement et du modèle sont contrôlées. Validation Windows requise.
+
+## OCR v0.8.5
+Remplace le provisionnement v0.8.4 par une recherche locale puis installation winget de Tesseract 5.5.0.20241111 si nécessaire. Vérification version et langue eng, chemin enregistré sans PATH. Le modèle fourni par le paquet est utilisé ; son empreinte individuelle n'est plus verrouillée. Disponibilité du paquet et installation Windows à confirmer.
