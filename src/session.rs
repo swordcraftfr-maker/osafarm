@@ -103,7 +103,7 @@ impl Session {
         }
         let state=if self.running() {overlay::State::Running} else if self.status=="En pause" {overlay::State::Paused} else {overlay::State::Stopped};
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
-        self.outline.update(if selected {self.target} else {None},state,seconds);
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref());
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
                 if let Some(s)=slot.take() { self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
