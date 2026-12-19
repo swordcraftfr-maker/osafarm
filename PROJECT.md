@@ -17,6 +17,7 @@ Capture GDI en arriere-plan, diagnostic FPS et latence, overlay BGRA/DWM valide 
 7. Navigation et combat seulement apres validation des observations et autorisation du serveur.
 
 ## Fiabilité des sessions (après 0.12.4)
+- Ressemblance des cases : ratios isométriques inchangés, dominance bleue et changement local avant/après. Cœur strict, jusqu’à 4 % de défauts de l’aperçu hors du cœur ; palette du sol connue ou cœur homogène et deux voisins concordants pour une teinte inconnue. Les aperçus préexistants restent exclus. Le journal détaille homogénéité, voisins et défauts de l’aperçu.
 - Palette d’une autre zone : le ciblage reconnait le bleu moins saturé au cœur des losanges et les deux teintes olive du sol. La palette de placement n’est pas élargie. Le rejeu de l’image fournie (référence de sol reconstituée) retient neuf cases ; ni l’image avant réelle ni la réception du clic ne sont vérifiées par ce rejeu.
 - Calibration sur capture : la fenêtre sélectionnée est capturée sans activation. Le rectangle tracé dans l’aperçu est rapporté aux dimensions de la capture ; validation explicite et même échantillonnage des 24 emplacements que la méthode de la surcouche. Changer de session ou de fenêtre annule la capture en cours.
 - Calibration guidée : le bouton de Raccourcis et celui de la surcouche partagent la même transition, avec arrêt de l’engagement ; le premier coin est matérialisé par un repère transparent. Le rectangle confirmé sert à l’aperçu et à la référence des sorts.

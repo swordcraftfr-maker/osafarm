@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Invocation : recherche par ressemblance du losange et comparaison avant/après. Un sol hors palette est admissible si le cœur est homogène et si deux cases voisines ont une teinte de sol proche. Le bleu de placement et l’envoi du clic ne changent pas.
 - Invocation : reconnaissance du bleu atténué et du sol olive mesurés dans une autre zone. Les contrôles de grille, de cœur libre et d’aperçu préexistant restent exigés ; la palette du placement ne change pas.
 - Calibration : capture figée dans OsaFarm avec sélection de la barre par glisser et aperçu de la grille avant validation. Aucun clic ni touche envoyé au jeu pour cette méthode.
 - Calibration : bouton dans Raccourcis, étapes numérotées et repère en jeu sur le premier coin posé.

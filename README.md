@@ -42,7 +42,7 @@ Dans **Raccourcis**, clique sur **Capturer et calibrer**, trace un rectangle aut
 
 Les raccourcis d’automatisation sont adressés à la fenêtre sélectionnée, sans exiger qu’elle soit au premier plan. Un envoi accepté ne garantit pas que le jeu traite la touche. Une fenêtre minimisée ne fournit pas de capture exploitable.
 
-Le ciblage reconnaît aussi les cases d’invocation bleu atténué sur sol olive. En cas de blocage après un changement de zone, le journal distingue une case écartée (`INVOCATION SCAN`, `INVOCATION NO TARGET`) d’un clic envoyé (`INVOCATION TARGET`).
+Le ciblage recherche un losange devenu bleu après le sort, sans exiger une teinte exacte. Sur un sol inconnu, il exige aussi un cœur homogène et deux voisins de grille au sol similaire. En cas de blocage après un changement de zone, le journal distingue une case écartée (`INVOCATION SCAN`, `INVOCATION NO TARGET`) d’un clic envoyé (`INVOCATION TARGET`).
 
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 

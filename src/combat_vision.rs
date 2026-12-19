@@ -320,6 +320,15 @@ fn summon_blue(c: Color32) -> bool {
         && (7..=19).contains(&(g-r)) && b-g>=17)
 }
 
+fn resembles_summon_blue(c: Color32) -> bool {
+    let (r,g,b)=(i16::from(c.r()),i16::from(c.g()),i16::from(c.b()));
+    summon_blue(c) || (b>=100 && b-r>=21 && b-g>=15 && g>=r-3 && g-r<=35)
+}
+
+fn color_distance(a:Color32,b:Color32)->u8 {
+    a.r().abs_diff(b.r()).max(a.g().abs_diff(b.g())).max(a.b().abs_diff(b.b()))
+}
+
 fn floor(c: Color32) -> bool {
     (matches_rgb(c, FLOOR_RGB)
         && between(c.g().saturating_sub(c.r()), FLOOR_GREEN_RED_GAP)
@@ -371,7 +380,12 @@ fn grid_offset_matches(y_scale: f32, a: Bounds, b: Bounds, (gx, gy): (f32, f32))
         && (dy - gy).abs() <= GRID_TOLERANCE
 }
 
-fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result<(), String> {
+fn center_color(image:&ColorImage,tile:Bounds)->Color32 {
+    let (x,y)=tile.center();
+    image.pixels[y.round() as usize*image.size[0]+x.round() as usize]
+}
+
+fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors:&[Bounds]) -> Result<(), String> {
     let [w, h] = after.size;
     if tile.left == 0 || tile.top == 0 || tile.right + 1 == w || tile.bottom + 1 == h {
         return Err("edge".into());
@@ -381,7 +395,9 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result
         (tile.width() - 1) as f32 / 2.0,
         (tile.height() - 1) as f32 / 2.0,
     );
+    let center=center_color(before,tile);
     let (mut floor_pixels,mut inspected,mut core_misses,mut prior_blue,mut preview_misses)=(0,0,0,0,0);
+    let (mut similar,mut irregular_core,mut preview_area,mut preview_core_misses)=(0,0,0,0);
     for y in tile.top..=tile.bottom {
         for x in tile.left..=tile.right {
             let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
@@ -391,20 +407,35 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds) -> Result
                 let is_floor=floor(before.pixels[p]);
                 floor_pixels+=usize::from(is_floor);
                 core_misses+=usize::from(radius<=FLOOR_CORE && !is_floor);
-                prior_blue+=usize::from(summon_blue(before.pixels[p]));
+                prior_blue+=usize::from(resembles_summon_blue(before.pixels[p]));
+                let close=color_distance(center,before.pixels[p])<=12;
+                similar+=usize::from(close);
+                irregular_core+=usize::from(radius<=FLOOR_CORE && !close);
             }
-            if radius <= TILE_INTERIOR && !summon_blue(after.pixels[p]) {
-                preview_misses+=1;
+            if radius <= TILE_INTERIOR {
+                preview_area+=1;
+                let matches=resembles_summon_blue(after.pixels[p]) && color_distance(before.pixels[p],after.pixels[p])>=18;
+                preview_misses+=usize::from(!matches);
+                preview_core_misses+=usize::from(radius<=FLOOR_CORE && !matches);
             }
         }
     }
     // A small amount of texture at the outline is normal. Never relax the
     // core or accept an already painted preview as a newly selected spell.
-    if prior_blue>0 || core_misses>0 || floor_pixels*100<inspected*FLOOR_MIN_PERCENT {
-        let center=before.pixels[cy.round() as usize*w+cx.round() as usize];
-        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} center_rgb={},{},{}",center.r(),center.g(),center.b()));
+    let known_floor=core_misses==0 && floor_pixels*100>=inspected*FLOOR_MIN_PERCENT;
+    // New maps need no named palette, but an unknown floor must be coherent
+    // across several tiles. Do not reinterpret a damaged known floor as new.
+    let votes=if !floor(center) && center.r().max(center.g()).max(center.b())>=48
+        && center.g().saturating_sub(center.r())<=100 {
+        neighbors.iter().filter(|&&other|color_distance(center,center_color(before,other))<=14).count()
+    } else {0};
+    let like_floor=votes>=2 && irregular_core==0 && similar*100>=inspected*FLOOR_MIN_PERCENT;
+    if prior_blue>0 || (!known_floor && !like_floor) {
+        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} center_rgb={},{},{}",center.r(),center.g(),center.b()));
     }
-    if preview_misses>0 {return Err("after_not_blue".into());}
+    if preview_core_misses>0 || preview_misses*100>preview_area*4 {
+        return Err(format!("after_not_blue misses={preview_misses}/{preview_area} core_misses={preview_core_misses}"));
+    }
     Ok(())
 }
 
@@ -665,6 +696,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn recognizes_an_unlisted_floor_and_blue_with_grid_evidence() {
+        let unknown=Color32::from_rgb(163,151,117);
+        let tinted=Color32::from_rgb(110,121,145);
+        assert!(!floor(unknown) && !summon_blue(tinted));
+        let mut before=ColorImage::new([1280,720],unknown);
+        let mut after=before.clone();
+        for center in [(640,360),(609,344),(671,344),(640,329)] {
+            diamond(&mut after,center,27,13,tinted);
+        }
+        assert_eq!(summon_target(&before,&after),Some((640,360)));
+        paint(&mut before,(637,358,644,363),STONE);
+        assert!(summon_target(&before,&after).is_some_and(|p|p!=(640,360)));
+        assert_eq!(summon_target(&after,&after),None);
+        let mut isolated=before.clone();
+        diamond(&mut isolated,(671,344),27,13,tinted);
+        assert_eq!(summon_target(&before,&isolated),None);
+    }
+
+    #[test]
     fn accepts_measured_olive_floor_and_muted_blue_but_not_stale_or_obstructed_tiles() {
         let (mut before,mut after,free)=blue_only_frames();
         for p in &mut before.pixels {if *p==FLOOR {*p=Color32::from_rgb(186,184,89);}}
@@ -743,7 +793,7 @@ pub fn summon_target(
         return None;
     }
     let [w, h] = after.size;
-    let components: Vec<_> = components(after, summon_blue)
+    let components: Vec<_> = components(after, resembles_summon_blue)
         .map(|tile| (tile, tile_rejection(after.size, tile)))
         .collect();
     // A painted but occupied tile is still grid evidence. Check occupancy
@@ -755,11 +805,12 @@ pub fn summon_target(
     for (tile, rejection) in components {
         let (x, y) = tile.center();
         let center = (x.round() as i32, y.round() as i32);
+        let neighbors:Vec<_>=if rejection.is_none(){tiles.iter().copied().filter(|&other|grid_neighbors(after.size,tile,other)).collect()}else{Vec::new()};
         let (reason, detail) = if let Some(reason) = rejection {
             (reason, String::new())
-        } else if !tiles.iter().any(|&other| grid_neighbors(after.size, tile, other)) {
+        } else if neighbors.is_empty() {
             ("no_neighbor", String::new())
-        } else if let Err(detail) = free_diamond(before, after, tile) {
+        } else if let Err(detail) = free_diamond(before, after, tile,&neighbors) {
             ("free_diamond=false", detail)
         } else {
             if best.is_none_or(|previous| rank(center) < rank(previous)) {
