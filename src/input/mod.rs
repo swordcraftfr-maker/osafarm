@@ -5,36 +5,38 @@ use std::time::{Duration, Instant};
 enum Method { Post, Send, Physical }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action { Left, Right, Double }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mode { Foreground, Background, Activate }
 pub struct Diagnostic {
-    method: Method, action: Action, x:i32, y:i32, vm:bool,
-    pending:Option<(Instant,isize,Method,Action,i32,i32)>,
+    mode:Mode, method: Method, action: Action, x:i32, y:i32, vm:bool,
+    pending:Option<(Instant,isize,Method,Action,i32,i32,Mode)>,
     log:Vec<String>,
     notice:Option<(Instant,String)>,
     armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
+    fn default()->Self { Self {mode:Mode::Foreground,method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
     pub fn cancel(&mut self) { self.armed=false; if self.pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn notice(&self)->Option<String> {
-        if let Some((at,_,m,_,x,y))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
+        if let Some((at,_,m,_,x,y,_))=self.pending {return Some(format!("TEST {:?} dans {} s | {},{} | F8",m,at.saturating_duration_since(Instant::now()).as_secs()+1,x,y));}
         self.notice.as_ref().filter(|(at,_)|*at>Instant::now()).map(|(_,s)|s.clone())
     }
-    pub fn marker(&self)->Option<(i32,i32)> {self.pending.map(|(_,_,_,_,x,y)|(x,y))}
+    pub fn marker(&self)->Option<(i32,i32)> {self.pending.map(|(_,_,_,_,x,y,_)|(x,y))}
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
         let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
         if !selected || emergency() {self.armed=false;self.cancel();return;}
-        if pressed && self.armed && self.pending.is_none() {
+        if pressed && self.armed && self.pending.is_none() && (self.method!=Method::Physical || self.vm) {
             self.armed=false;
-            if let Some(h)=target {if let Some((x,y))=cursor_target(h) {self.x=x;self.y=y;self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,x,y));} else {self.log.push("Curseur hors de la cible active".into());}}
+            if let Some(h)=target {if let Some((x,y))=cursor_target(h) {self.x=x;self.y=y;self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,x,y,self.mode));} else {self.log.push("Curseur hors de la cible active".into());}}
         }
-        if let Some((at,h,m,a,x,y))=self.pending {
+        if let Some((at,h,m,a,x,y,mode))=self.pending {
             if target!=Some(h) {self.cancel();return;}
             if Instant::now()>=at {
                 self.pending=None;
                 let start=Instant::now();
-                let result=execute(h,m,a,x,y);
+                let result=execute_mode(h,m,a,x,y,mode);
                 self.notice=Some((Instant::now()+Duration::from_secs(5),if result.is_ok() {"TEST EMIS - reaction a verifier".into()} else {"TEST REFUSE - voir journal".into()}));
                 self.log.push(format!("{:?} {:?} ({x},{y}) : {} ({:.1} ms)",m,a,result.unwrap_or_else(|e|e),start.elapsed().as_secs_f64()*1000.0));
                 if self.log.len()>100 {self.log.remove(0);}
@@ -43,10 +45,14 @@ impl Diagnostic {
     }
     pub fn ui(&mut self,ui:&mut egui::Ui,target:Option<isize>) {
         ui.label("Test manuel unique. Aucune répétition automatique.");
+        if ui.horizontal(|ui| { let mut changed=false; changed |= ui.selectable_value(&mut self.mode,Mode::Foreground,"Premier plan").changed(); changed |= ui.selectable_value(&mut self.mode,Mode::Background,"Arrière-plan strict").changed(); changed |= ui.selectable_value(&mut self.mode,Mode::Activate,"Activation temporaire").changed(); changed }).inner {self.cancel();}
+        if self.mode==Mode::Background && self.method==Method::Physical {self.method=Method::Post;}
+        if self.mode==Mode::Activate {self.method=Method::Physical;}
+        ui.label("Arrière-plan : messages uniquement. Activation : SendInput et retour du focus si possible.");
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.method,Method::Post,"PostMessage");
             ui.selectable_value(&mut self.method,Method::Send,"SendMessage");
-            ui.selectable_value(&mut self.method,Method::Physical,"SendInput");
+            if self.mode!=Mode::Background {ui.selectable_value(&mut self.method,Method::Physical,"SendInput");}
         });
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.action,Action::Left,"Gauche");
@@ -54,13 +60,14 @@ impl Diagnostic {
             ui.selectable_value(&mut self.action,Action::Double,"Double");
         });
         ui.horizontal(|ui| {ui.label("X client");ui.add(egui::DragValue::new(&mut self.x));ui.label("Y client");ui.add(egui::DragValue::new(&mut self.y));});
+        if self.mode==Mode::Activate {self.method=Method::Physical;}
         if self.method==Method::Physical {ui.checkbox(&mut self.vm,"J’autorise le déplacement temporaire de ma souris (VM non requise).");}
         ui.label("Armez le test, placez la souris dans le jeu, puis appuyez sur ² (ou F9).");
         if ui.add_enabled(target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm),egui::Button::new(if self.armed {"Désarmer"} else {"Armer le raccourci"})).clicked(){self.armed=!self.armed;}
         if self.armed {ui.label("Test armé : ² / F9");}
         let enabled=target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm);
         if ui.add_enabled(enabled,egui::Button::new("Tester dans 3 secondes")).clicked() {
-            self.armed=false; if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y));}
+            self.armed=false; if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y,self.mode));}
         }
         if let Some((at,..))=self.pending {ui.label(format!("Test dans {:.1} s — F8 pour annuler",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler").clicked(){self.cancel();}}
         ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
@@ -72,7 +79,7 @@ fn test_key()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse
 #[cfg(not(windows))]
 fn test_key()->bool {false}
 #[cfg(windows)]
-fn cursor_target(target:isize)->Option<(i32,i32)> {unsafe {use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ScreenToClient,UI::WindowsAndMessaging::*};let h=target as HWND;let mut p:POINT=std::mem::zeroed();let mut r:RECT=std::mem::zeroed();if GetForegroundWindow()!=h || GetCursorPos(&mut p)==0 || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || ScreenToClient(h,&mut p)==0 || GetClientRect(h,&mut r)==0 || p.x<0 || p.y<0 || p.x>=r.right || p.y>=r.bottom {None}else{Some((p.x,p.y))}}}
+fn cursor_target(target:isize)->Option<(i32,i32)> {unsafe {use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ScreenToClient,UI::WindowsAndMessaging::*};let h=target as HWND;let mut p:POINT=std::mem::zeroed();let mut r:RECT=std::mem::zeroed();if GetCursorPos(&mut p)==0 || GetAncestor(WindowFromPoint(p),GA_ROOT)!=h || ScreenToClient(h,&mut p)==0 || GetClientRect(h,&mut r)==0 || p.x<0 || p.y<0 || p.x>=r.right || p.y>=r.bottom {None}else{Some((p.x,p.y))}}}
 #[cfg(not(windows))]
 fn cursor_target(_:isize)->Option<(i32,i32)>{None}
 #[cfg(windows)]
@@ -80,7 +87,7 @@ fn emergency()->bool {unsafe {windows_sys::Win32::UI::Input::KeyboardAndMouse::G
 #[cfg(not(windows))]
 fn emergency()->bool {false}
 #[cfg(windows)]
-fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,String> {
+fn execute(target:isize,method:Method,action:Action,x:i32,y:i32,background:bool)->Result<String,String> {
     use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ClientToScreen,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
     unsafe {
         let h=target as HWND;
@@ -89,12 +96,12 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,
         let mut p=POINT{x,y};
         if ClientToScreen(h,&mut p)==0 {return Err("Conversion écran impossible".into());}
         if emergency(){return Err("Annulé par F8".into());}
-        if GetForegroundWindow()!=h {return Err("Cible non active au moment du test".into());}
-        let recipient=WindowFromPoint(p);
+        if !background && GetForegroundWindow()!=h {return Err("Cible non active au moment du test".into());}
+        let recipient=if background {let mut child=h; for _ in 0..32 {let mut local=p; if windows_sys::Win32::Graphics::Gdi::ScreenToClient(child,&mut local)==0 {break;} let next=ChildWindowFromPointEx(child,local,CWP_SKIPINVISIBLE|CWP_SKIPDISABLED|CWP_SKIPTRANSPARENT); if next.is_null() || next==child {break;} child=next;} child} else {WindowFromPoint(p)};
         if recipient.is_null() || GetAncestor(recipient,GA_ROOT)!=h {return Err("Point masqué ou hors cible".into());}
         let mut class=[0u16;256];
         let len=GetClassNameW(recipient,class.as_mut_ptr(),256).max(0) as usize;
-        let detail=format!("HWND principal={:#x}, destinataire={:#x}, classe={}, actif=oui",h as usize,recipient as usize,String::from_utf16_lossy(&class[..len]));
+        let detail=format!("HWND principal={:#x}, destinataire={:#x}, classe={}, actif={}",h as usize,recipient as usize,String::from_utf16_lossy(&class[..len]),GetForegroundWindow()==h);
         if method==Method::Physical {
             let mut original:POINT=std::mem::zeroed();
             if GetCursorPos(&mut original)==0 {return Err("Position initiale inconnue".into());}
@@ -129,4 +136,28 @@ fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,
     }
 }
 #[cfg(not(windows))]
-fn execute(_:isize,_:Method,_:Action,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
+fn execute(_:isize,_:Method,_:Action,_:i32,_:i32,_:bool)->Result<String,String>{Err("Windows requis".into())}
+
+#[cfg(windows)]
+fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,mode:Mode)->Result<String,String>{
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    if mode==Mode::Background {
+        if m==Method::Physical {return Err("SendInput incompatible avec arrière-plan strict".into());}
+        return execute(h,m,a,x,y,true);
+    }
+    if mode==Mode::Foreground {return execute(h,m,a,x,y,false);}
+    unsafe {
+        let target=h as windows_sys::Win32::Foundation::HWND;
+        if IsWindow(target)==0 || IsWindowVisible(target)==0 || IsIconic(target)!=0 || emergency(){return Err("Cible indisponible".into());}
+        let previous=GetForegroundWindow();
+        if previous!=target {let _=SetForegroundWindow(target);}
+        let result=execute(h,m,a,x,y,false);
+        if previous!=target && !previous.is_null() && IsWindow(previous)!=0 && GetForegroundWindow()==target {
+            let _=SetForegroundWindow(previous);
+        }
+        let restored=GetForegroundWindow()==previous;
+        result.map(|s|format!("{s} ; focus restauré={restored}")).map_err(|s|format!("{s} ; focus restauré={restored}"))
+    }
+}
+#[cfg(not(windows))]
+fn execute_mode(h:isize,m:Method,a:Action,x:i32,y:i32,_:Mode)->Result<String,String>{execute(h,m,a,x,y,false)}
