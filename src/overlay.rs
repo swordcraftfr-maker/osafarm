@@ -1,5 +1,5 @@
 #[derive(Clone, Copy)]
-pub enum Command { Start, Pause, KeyboardYes, KeyboardNo, ConfirmEnd, CombatAuto, InvocationSlot(usize) }
+pub enum Command { Start, Pause, KeyboardYes, KeyboardNo, ConfirmEnd, CombatAuto, InvocationSlot(usize), CalibrateSpells }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State { Running, Paused, Stopped }
 #[cfg(windows)]
@@ -48,14 +48,23 @@ mod platform {
         if (18..=41).contains(&i) && stats.is_some() {
             let mask=stats.and_then(|s|s.split('|').nth(8)).and_then(|s|s.parse::<u32>().ok()).unwrap_or(0);
             let active=mask&(1u32<<(i-18))!=0;
-            pixels.fill(if active{0xff186957}else{0xff253244});
+            pixels.fill(if active{0xff48d9b0}else{0xff536073});
+            let icon=stats.and_then(|s|s.split('|').nth(34+i-18)).unwrap_or("");
+            for yy in 2..t-2 {for xx in 2..w-2 {
+                let k=((yy-2)*21+xx-2) as usize*6;
+                let rgb=icon.get(k..k+6).and_then(|v|u32::from_str_radix(v,16).ok()).unwrap_or(0x253244);
+                pixels[(yy*w+xx) as usize]=0xff000000|rgb;
+            }}
+            for yy in 2..12 {for xx in 2..16 {pixels[(yy*w+xx) as usize]=0xff101720;}}
             SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
-            let key=stats.and_then(|s|s.split('|').nth(9+i-18)).unwrap_or("");
-            let text:Vec<u16>=format!("Sort {} {}",i-17,if active{"ON"}else{"OFF"}).encode_utf16().collect();
-            let shortcut:Vec<u16>=if key.trim().is_empty(){"Non assigné"}else{key}.encode_utf16().collect();
-            TextOutW(dc,5,21,shortcut.as_ptr(),shortcut.len() as i32);
-            TextOutW(dc,5,3,text.as_ptr(),text.len() as i32);GdiFlush();
+            let text:Vec<u16>=format!("{}",i-17).encode_utf16().collect();
+            TextOutW(dc,2,0,text.as_ptr(),text.len() as i32);GdiFlush();
             for p in pixels.iter_mut(){*p|=0xff000000;}
+        }
+        if i==42 {
+            pixels.fill(0xff253244);SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,0x00ffffff);
+            let text:Vec<u16>="Calibrer les sorts".encode_utf16().collect();
+            TextOutW(dc,12,4,text.as_ptr(),text.len() as i32);GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
         }
         if i==15 {
             let parts:Vec<&str>=stats.unwrap_or("").split('|').collect();
@@ -151,23 +160,23 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 42], geometry: [Option<(i32,i32,i32,i32)>; 42], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
+    pub struct Outline { group_bars:Vec<HWND>, group_signature:Vec<(i32,i32,i32,i32,bool)>, bars: [HWND; 43], geometry: [Option<(i32,i32,i32,i32)>; 43], visual: Option<(State,u64)>, hover_hidden: bool, notice:Option<String>, panel:Option<(u8,bool)>,stats:Option<String> }
     impl Default for Outline {
-        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 42], geometry: [None; 42], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
+        fn default() -> Self { Self { group_bars:Vec::new(), group_signature:Vec::new(), bars: [std::ptr::null_mut(); 43], geometry: [None; 43], visual:None, hover_hidden:false, notice:None,panel:None,stats:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } for &h in &self.group_bars{ShowWindow(h,SW_HIDE);} }
-            self.group_signature.clear();self.geometry = [None; 42]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
+            self.group_signature.clear();self.geometry = [None; 43]; self.visual=None; self.hover_hidden=false;self.notice=None;self.panel=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
                 let mut result=None;
-                for i in [5,9,10,16,17].into_iter().chain(18..42) {
+                for i in [5,9,10,16,17].into_iter().chain(18..43) {
                     let h=self.bars[i];
                     if !h.is_null() && GetWindowLongPtrW(h,GWLP_USERDATA)!=0 {
                         SetWindowLongPtrW(h,GWLP_USERDATA,0);
-                        if self.geometry[i].is_some() {result=match i {18..=41=>Some(Command::InvocationSlot(i-18)),17=>Some(Command::CombatAuto),16=>Some(Command::ConfirmEnd),9=>Some(Command::KeyboardYes),10=>Some(Command::KeyboardNo),_=>self.visual.map(|(state,_)|if state==State::Running {Command::Pause} else {Command::Start})};}
+                        if self.geometry[i].is_some() {result=match i {42=>Some(Command::CalibrateSpells),18..=41=>Some(Command::InvocationSlot(i-18)),17=>Some(Command::CombatAuto),16=>Some(Command::ConfirmEnd),9=>Some(Command::KeyboardYes),10=>Some(Command::KeyboardNo),_=>self.visual.map(|(state,_)|if state==State::Running {Command::Pause} else {Command::Start})};}
                     }
                 }
                 result
@@ -196,7 +205,8 @@ mod platform {
                 let mut origin=POINT{x:0,y:0};let origin_ok=ClientToScreen(h,&mut origin)!=0;let bounds_ok=bounds.is_some() && origin_ok;
                 let (bx,by,bw,bh)=bounds.unwrap_or((0,0,4,4));let bx=bx+origin.x;let by=by+origin.y;
                 let mut positions=vec![(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,48),(r.left+290,r.top+36,28,48),(r.left+12,r.top+94,420,32),(point.x-20,point.y-20,40,40),(cx,cy,440,ph),(cx+20,cy+150,194,40),(cx+226,cy+150,194,40),(bx,by,bw,4),(bx,by+bh-4,bw,4),(bx,by,4,bh),(bx+bw-4,by,4,bh),(r.left+12,r.top+94,312,88),(r.left+12,r.top+224,150,28),(r.left+12,r.top+184,312,38)];
-                for n in 0..24 {positions.push((r.left+12+(n%4)*79,r.top+260+(n/4)*43,74,40));}
+                for n in 0..24 {positions.push((r.left+12+(n%12)*26,r.top+286+(n/12)*26,25,25));}
+                positions.push((r.left+12,r.top+258,312,26));
                 let mut cursor:POINT=std::mem::zeroed();
                 let cursor_ok=GetCursorPos(&mut cursor)!=0;
                 let ctrl_down=GetAsyncKeyState(VK_CONTROL as i32)<0;
@@ -217,7 +227,7 @@ mod platform {
                         
                     }
                     let bar=self.bars[i];
-                    if (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<525)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
+                    if ((18..=41).contains(&i)&&stats.is_some_and(|s|s.split('|').nth(33)==Some("1"))) || (i>=18 && (stats.is_none() || r.right-r.left<336 || r.bottom-r.top<345)) || ((11..=14).contains(&i) && !bounds_ok) || ((15..=17).contains(&i) && ((i==15 && hud_hidden) || stats.is_none() || r.right-r.left<336 || r.bottom-r.top<260)) || ((8..=10).contains(&i) && (panel.is_none() || r.right-r.left<440 || r.bottom-r.top<ph || (i>=9 && matches!(keyboard,Some(1)|Some(3))))) || (i==7 && !marker_ok) || ((i==4 || i==5) && (!logo_fits || self.hover_hidden)) || (i==6 && (notice.is_none() || r.right-r.left<432 || r.bottom-r.top<136)) {
                         if self.geometry[i].take().is_some() { ShowWindow(bar, SW_HIDE); changed=true; }
                         continue;
                     }
