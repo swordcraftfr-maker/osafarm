@@ -155,3 +155,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.7
 - Notation et ajustement des candidats selon le ratio fixe du panneau, sans verrouillage en pixels.
+
+## 0.7.8
+- Accélération du test vision et de l'overlay à une période cible de 16 ms ; réduction de la latence et du seuil de déplacement.
