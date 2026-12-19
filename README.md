@@ -46,3 +46,5 @@ Version 0.5.6 : clavier ciblé via les dernières coordonnées souris, recherche
 Version 0.5.7 : arrière-plan strict seul dans le diagnostic, SendMessage par défaut, PostMessage disponible. Tests clavier retirés de l'interface après échec utilisateur ; utiliser les icônes du jeu. Compilation à vérifier.
 
 Version 0.5.8 : interface diagnostic en cartes, état cible, progression du délai, journal copiable et effaçable. Moteur de clic inchangé. Compilation à vérifier.
+
+Correctif v0.5.8 : compilation Windows réussie selon utilisateur ; type f32 explicite pour supprimer l'avertissement de compatibilité future. Recompilation à confirmer.
