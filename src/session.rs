@@ -1,7 +1,7 @@
 use crate::{vision, overlay};
 use std::time::{Duration, Instant};
 
-struct Sample { panel:Option<vision::PanelRect>, latency: f64, fps: f64, status: String, changed: Option<Instant> }
+struct Sample { job:Option<crate::character_ocr::Job>, panel:Option<vision::PanelRect>, latency: f64, fps: f64, status: String, changed: Option<Instant> }
 struct Worker {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     latest: std::sync::Arc<std::sync::Mutex<Option<Sample>>>,
@@ -19,6 +19,7 @@ impl Worker {
             let mut tracked:Option<vision::PanelRect>=None;
             let mut last_seen=Instant::now();
             let mut frame_size=None;
+            let mut last_job=Instant::now()-Duration::from_secs(2);
             let mut pending_jump:Option<(vision::PanelRect,u8)>=None;
             let mut changed = None;
             let mut count = 0;
@@ -31,7 +32,7 @@ impl Worker {
                 if detect && refresh_checked.elapsed()>=Duration::from_secs(1){hz=vision::refresh_hz(target);refresh_checked=Instant::now();}
                 let result = if crate::input::game_active(target) {vision::capture(Some(target))} else {Err("Jeu inactif : capture suspendue".into())};
                 let latency = start.elapsed().as_secs_f64()*1000.0;
-                let mut panel=None;
+                let mut panel=None;let mut job=None;
                 let status = match result {
                     Ok(image) => {
                         if detect {
@@ -48,6 +49,7 @@ impl Worker {
                             }else{pending_jump=None;}
                             if last_seen.elapsed()>Duration::from_millis(800){tracked=None;pending_jump=None;}
                             panel=tracked;
+                            if let Some(p)=panel {if last_job.elapsed()>=Duration::from_secs(1){job=Some(crate::character_ocr::prepare(&image,p));last_job=Instant::now();}}
                         }
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
                         for p in image.pixels.iter().step_by(16) { p.to_array().hash(&mut hash); }
@@ -59,7 +61,7 @@ impl Worker {
                     Err(e) => e,
                 };
                 if since.elapsed() >= Duration::from_secs(1) { fps = count as f64 / since.elapsed().as_secs_f64(); count=0; since=Instant::now(); }
-                if let Ok(mut slot) = output.lock() { *slot = Some(Sample { panel, latency, fps, status, changed }); }
+                if let Ok(mut slot) = output.lock() { *slot = Some(Sample { job,panel, latency, fps, status, changed }); }
                 std::thread::sleep(Duration::from_secs_f64(1.0/hz.max(1) as f64).saturating_sub(start.elapsed()));
             }
         });
@@ -76,6 +78,7 @@ impl Drop for Worker {
 #[derive(Default)]
 pub struct Character {
     pub name: String,
+    pub stats:[Option<u32>;6],
     pub level: Option<u32>,
     pub xp: Option<u64>,
     pub hp: Option<u32>,
@@ -86,6 +89,10 @@ pub struct Character {
 pub struct Session {
     panel:Option<vision::PanelRect>,
     pub panel_test:bool,
+    pub ocr_status:String,
+    ocr_job:Option<std::sync::mpsc::Receiver<Result<crate::character_ocr::Reading,String>>>,
+    ocr_requested:bool,
+    ocr_since:Instant,
     panel_open_pending:bool,
     pub panel_message:String,
     focus_paused: bool,
@@ -104,7 +111,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -121,10 +128,11 @@ impl Session {
         if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h,self.panel_test)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
     pub fn pause(&mut self) { self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
-    pub fn stop(&mut self) { self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn stop(&mut self) { self.ocr_job=None;self.ocr_requested=false; self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
+    pub fn refresh_character(&mut self){if self.target.is_none(){return;}self.ocr_job=None;self.ocr_requested=true;self.ocr_since=Instant::now();self.ocr_status="Activez le jeu ; fermez C avant actualisation".into();if !self.panel_test{self.toggle_panel_test();}else if self.panel.is_none(){self.panel_open_pending=true;}}
     pub fn toggle_panel_test(&mut self){
         if self.panel_test {self.panel_test=false;self.panel_open_pending=false;self.panel=None;self.panel_message="Test arrêté".into();}
-        else if self.target.is_some(){self.panel_test=true;self.panel_open_pending=true;self.panel_message="Activez le jeu (panneau C fermé avant le test)".into();}
+        else if self.target.is_some(){self.ocr_requested=true;self.ocr_since=Instant::now();self.panel_test=true;self.panel_open_pending=true;self.panel_message="Activez le jeu (panneau C fermé avant le test)".into();}
         if let Some(h)=self.target {if self.running(){self.worker=Some(Worker::start(h,self.panel_test));}}
     }
     pub fn tick(&mut self, selected:bool) {
@@ -152,7 +160,7 @@ impl Session {
         if selected && !inactive && self.panel_test {
             if let Some(h)=self.target {
                 if self.panel_open_pending {
-                    self.panel_open_pending=false;
+                    self.panel_open_pending=false;self.ocr_since=Instant::now();
                     self.panel_message=match self.input.open_character(h){Ok(())=>"C envoyé ; recherche du panneau".into(),Err(e)=>format!("{e} ; ouvrez C manuellement")};
                 }
                 if !self.running(){self.start();}
@@ -162,10 +170,12 @@ impl Session {
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
-                if let Some(s)=slot.take() { self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if !self.panel_open_pending {self.panel_message="Aucun candidat visuel détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
+                if let Some(s)=slot.take() { if self.ocr_requested && self.ocr_job.is_none(){if let Some(job)=s.job{let (tx,rx)=std::sync::mpsc::channel();self.ocr_job=Some(rx);self.ocr_status="Lecture OCR en cours".into();std::thread::spawn(move||{let _=tx.send(crate::character_ocr::run(job));});}} self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if !self.panel_open_pending {self.panel_message="Aucun candidat visuel détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
             }
         }
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None});
+        if let Some(rx)=&self.ocr_job {match rx.try_recv(){Ok(result)=>{self.ocr_job=None;self.ocr_requested=false;match result{Ok(r)=>{if let Some(name)=r.name{self.character.name=name;}self.character.stats=r.stats;self.ocr_status=if self.character.stats.iter().all(Option::is_some){"Caractéristiques lues (à vérifier)".into()}else{"Lecture partielle : déplacez le panneau puis actualisez".into()};},Err(e)=>self.ocr_status=e}},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.ocr_job=None;self.ocr_requested=false;self.ocr_status="OCR interrompu".into();},_=>{}}}else if self.ocr_requested && !inactive && self.ocr_since.elapsed()>Duration::from_secs(4){self.ocr_status="Déplacez la fenêtre Caractéristiques pour faciliter la détection".into();}
+        let stats=format!("{}|VIT {}  FOR {}|INT {}  CHA {}|AGI {}  SAG {}",if self.character.name.is_empty(){"Personnage"}else{&self.character.name},self.character.stats[0].map_or("?".into(),|v|v.to_string()),self.character.stats[1].map_or("?".into(),|v|v.to_string()),self.character.stats[2].map_or("?".into(),|v|v.to_string()),self.character.stats[3].map_or("?".into(),|v|v.to_string()),self.character.stats[4].map_or("?".into(),|v|v.to_string()),self.character.stats[5].map_or("?".into(),|v|v.to_string()));
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel().or(if inactive {Some(3)}else{None}),if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats));
     }
 }
 #[cfg(test)]
