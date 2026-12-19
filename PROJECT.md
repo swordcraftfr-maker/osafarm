@@ -235,3 +235,6 @@ Compteur de candidats visuels, dernière valeur conservée hors focus. Engagemen
 
 ## Etat v0.11.2
 F1 sur placement détecté après clic d’engagement, clavier validé requis. Verrou de combat jusqu’à arrêt manuel ; fin de combat non détectée. Seuils expérimentaux.
+
+## Etat v0.11.3
+Switch indépendant du verrou de combat. Pas de réengagement tant que la fin du combat n’est pas reconnue ; cette reconnaissance reste à implémenter.
