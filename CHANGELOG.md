@@ -212,3 +212,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.9.1
 - Suspension et reprise du diagnostic farming selon disponibilité clavier et focus.
+
+## 0.9.2
+- Refonte du HUD personnage et farming.
