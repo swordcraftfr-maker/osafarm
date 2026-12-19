@@ -133,3 +133,7 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.0
 - Détection expérimentale des limites du panneau Caractéristiques et contour de diagnostic.
+
+## 0.7.1
+- Test dédié de détection du panneau, ouverture C conditionnée au focus et clavier validé.
+- Filtrage des proportions du panneau.
