@@ -5,7 +5,7 @@ impl Default for Profile {
  fn default()->Self {
   let mut rows=Vec::new();
   for (label,key,hold) in [
-   ("Inventaire","I",false),("Interactions","Y",true),("Informations monstres hors combat","Z",false),
+   ("Inventaire","I",false),("Interactions","Y",true),("Informations monstres hors combat","Z",true),
    ("Informations des entités","",false),("Passer son tour","",false),("Prêt en combat","",false),
    ("Caractéristiques","C",false),("Sorts","",false),("Carte du monde","",false),("Quêtes","",false),
    ("Métiers","",false),("Bestiaire","",false),("Amis","",false),("Guilde","",false),("Alliance","",false),
