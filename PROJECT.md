@@ -244,3 +244,6 @@ Engagement conditionné au clavier validé. Dialogue masqué pendant placement e
 
 ## Etat v0.11.5
 Détection chromatique du résultat, deux observations avant Échap, trois observations sans résultat avant réengagement. Pas de reconnaissance textuelle VICTOIRE ; faux positifs possibles. Validation Windows requise.
+
+## Etat v0.11.6
+Détection chromatique multi-échelle expérimentale, sans OCR. Le verrou reste actif si aucun résultat n’a été observé. Validation Windows requise.
