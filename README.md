@@ -60,3 +60,5 @@ Version 0.6.2 : correction du débordement des cartes de raccourcis, disposition
 Version 0.6.3 : raccourci C pour les caractéristiques, confirmé par utilisateur ; future ouverture du panneau pour OCR.
 
 Version 0.6.4 : résolution du destinataire clavier Chromium sans ciblage préalable, refus si ambigu. Compilation et réaction à confirmer.
+
+Version 0.6.5 : validation manuelle du test I PostMessage, bouton OK renvoyant I au même HWND pour fermer l'inventaire. Validation par session en mémoire, invalidation si cible indisponible. Compilation à confirmer.
