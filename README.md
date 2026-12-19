@@ -1,4 +1,4 @@
-# OsaFarm 0.5.7
+# OsaFarm 0.5.8
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -44,3 +44,5 @@ Version 0.5.5 : test clavier I en arrière-plan, PostMessage ou SendMessage, dé
 Version 0.5.6 : clavier ciblé via les dernières coordonnées souris, recherche HWND enfant et essai WM_CHAR séparé. Compilation et réaction non vérifiées.
 
 Version 0.5.7 : arrière-plan strict seul dans le diagnostic, SendMessage par défaut, PostMessage disponible. Tests clavier retirés de l'interface après échec utilisateur ; utiliser les icônes du jeu. Compilation à vérifier.
+
+Version 0.5.8 : interface diagnostic en cartes, état cible, progression du délai, journal copiable et effaçable. Moteur de clic inchangé. Compilation à vérifier.
