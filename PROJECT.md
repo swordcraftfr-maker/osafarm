@@ -157,3 +157,6 @@ Commande HUD sans activation, actualisation uniquement jeu actif et sans OCR en 
 
 ## Etat v0.8.4
 Runtime OCR local versionné, provisionnement automatique par PowerShell, modèle figé, chemin absolu au dépôt de compilation. Pas de binaire distribué dans Git ; installation NSIS et compilation non validées. Les DLL locales ne sont pas individuellement contrôlées.
+
+## Etat v0.8.5
+Provisionnement via winget, recherche des emplacements usuels et validation version/langue. Le modèle est celui du paquet, non vérifié par empreinte individuelle. Validation Windows requise.
