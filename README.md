@@ -144,3 +144,5 @@ Version 0.9.8 : maintien Z 2,5 s jusqu’à la capture, relâchement avant OCR ;
 Version 0.9.9 : capture après 350 ms, seuil OCR XP abaissé pour le texte coloré et résultats bruts dans Souris et entrées.
 
 Version 0.10.0 : OCR numérique double lecture, normalisation des glyphes, diagnostic graphique des captures et masques dans Vision et OCR.
+
+Version 0.10.1 : lecture des lignes complètes niveau et XP, hauteurs proportionnelles 20 % et 18,5 % de la largeur.
