@@ -81,7 +81,7 @@ impl Diagnostic {
         ui.label("Inventaire : touche I, sans activation du jeu.");
         ui.label("Utilise les coordonnées du dernier ciblage souris. Viser une zone de jeu, pas un champ de texte.");
         ui.horizontal_wrapped(|ui| {for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {if ui.add_enabled(target.is_some() && self.pending.is_none() && self.key_pending.is_none(),egui::Button::new(label)).clicked(){self.armed=false;if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}}}});
-        if let Some((at,_,_))=self.key_pending {ui.label(format!("Clavier dans {:.1} s",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler clavier").clicked(){self.cancel();}}
+        if let Some((at,..))=self.key_pending {ui.label(format!("Clavier dans {:.1} s",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler clavier").clicked(){self.cancel();}}
         ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
         egui::ScrollArea::vertical().max_height(240.0).show(ui,|ui|{for line in self.log.iter().rev(){ui.label(line);}});
     }
