@@ -91,6 +91,13 @@ impl Session {
     pub fn stop(&mut self) { self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn tick(&mut self, selected:bool) {
         self.outline.update(if selected {self.target} else {None});
+        if let Some(command)=self.outline.command() {
+            if selected && self.target.is_some() { match command {
+                overlay::Command::Start=>self.start(),
+                overlay::Command::Pause=>if self.running() {self.pause();},
+                overlay::Command::Stop=>self.stop(),
+            }}
+        }
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
                 if let Some(s)=slot.take() { self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
