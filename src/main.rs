@@ -109,7 +109,7 @@ impl eframe::App for App {
                 });
 
                 let previous=self.target;
-                let label=self.windows.iter().find(|(h,_)|Some(*h)==self.target).map(|(_,t)|t.as_str()).unwrap_or("Sélectionner");
+                let label=self.windows.iter().find(|(h,_)|Some(*h)==self.target).map(|(_,t)|t.clone()).unwrap_or_else(|| "Sélectionner".to_owned());
                 ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("target").width((ui.available_width()-40.0).max(60.0)).selected_text(label).show_ui(ui, |ui| {
                     for (h,title) in &self.windows { ui.selectable_value(&mut self.target,Some(*h),title); }
