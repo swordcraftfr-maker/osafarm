@@ -56,3 +56,6 @@ Routage vers HWND sous le point à l'émission, vérification du focus, SendInpu
 
 ## Etat v0.5.4
 Trois modes de diagnostic des entrées. Activation via SetForegroundWindow sans contournement des restrictions Windows. Validation Windows en attente.
+
+## Etat v0.5.5
+v0.5.4 fonctionnelle selon utilisateur, mode exact non précisé. Diagnostic clavier I sans activation, destinataire focus du thread si descendant valide, sinon HWND principal. Validation Windows en attente.
