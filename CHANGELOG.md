@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5
+- Bouton lecture/pause contextuel unique sur overlay.
+- Arret complet conserve dans interface principale.
+- Validation Windows en attente.
+
+
 ## 0.4.4
 - Contour de fenetre colore selon l'etat de session, comme le logo.
 - Compilation Windows non verifiee.
