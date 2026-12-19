@@ -1,0 +1,96 @@
+use eframe::egui;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Method { Post, Send, Physical }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Action { Left, Right, Double }
+pub struct Diagnostic {
+    method: Method, action: Action, x:i32, y:i32, vm:bool,
+    pending:Option<(Instant,isize,Method,Action,i32,i32)>,
+    log:Vec<String>,
+}
+impl Default for Diagnostic {
+    fn default()->Self { Self {method:Method::Post,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new()} }
+}
+impl Diagnostic {
+    pub fn cancel(&mut self) { if self.pending.take().is_some() {self.log.push("Test annulé".into());} }
+    pub fn tick(&mut self,target:Option<isize>,selected:bool) {
+        if !selected || emergency() {self.cancel();return;}
+        if let Some((at,h,m,a,x,y))=self.pending {
+            if target!=Some(h) {self.cancel();return;}
+            if Instant::now()>=at {
+                self.pending=None;
+                let start=Instant::now();
+                let result=execute(h,m,a,x,y);
+                self.log.push(format!("{:?} {:?} ({x},{y}) : {} ({:.1} ms)",m,a,result.unwrap_or_else(|e|e),start.elapsed().as_secs_f64()*1000.0));
+                if self.log.len()>100 {self.log.remove(0);}
+            }
+        }
+    }
+    pub fn ui(&mut self,ui:&mut egui::Ui,target:Option<isize>) {
+        ui.label("Test manuel unique. Aucune répétition automatique.");
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.method,Method::Post,"PostMessage");
+            ui.selectable_value(&mut self.method,Method::Send,"SendMessage");
+            ui.selectable_value(&mut self.method,Method::Physical,"SendInput");
+        });
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.action,Action::Left,"Gauche");
+            ui.selectable_value(&mut self.action,Action::Right,"Droit");
+            ui.selectable_value(&mut self.action,Action::Double,"Double");
+        });
+        ui.horizontal(|ui| {ui.label("X client");ui.add(egui::DragValue::new(&mut self.x));ui.label("Y client");ui.add(egui::DragValue::new(&mut self.y));});
+        if self.method==Method::Physical {ui.checkbox(&mut self.vm,"Je confirme être dans une VM : la souris de cette session sera déplacée.");}
+        let enabled=target.is_some() && self.pending.is_none() && (self.method!=Method::Physical || self.vm);
+        if ui.add_enabled(enabled,egui::Button::new("Tester dans 3 secondes")).clicked() {
+            if let Some(h)=target {self.pending=Some((Instant::now()+Duration::from_secs(3),h,self.method,self.action,self.x,self.y));}
+        }
+        if let Some((at,..))=self.pending {ui.label(format!("Test dans {:.1} s — F8 pour annuler",at.saturating_duration_since(Instant::now()).as_secs_f64()));if ui.button("Annuler").clicked(){self.cancel();}}
+        ui.separator();ui.label("Journal — retour API uniquement, réaction du jeu à vérifier.");
+        egui::ScrollArea::vertical().max_height(240.0).show(ui,|ui|{for line in self.log.iter().rev(){ui.label(line);}});
+    }
+}
+#[cfg(windows)]
+fn emergency()->bool {unsafe {windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x77)<0}}
+#[cfg(not(windows))]
+fn emergency()->bool {false}
+#[cfg(windows)]
+fn execute(target:isize,method:Method,action:Action,x:i32,y:i32)->Result<String,String> {
+    use windows_sys::Win32::{Foundation::*,Graphics::Gdi::ClientToScreen,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
+    unsafe {
+        let h=target as HWND;
+        let mut r:RECT=std::mem::zeroed();
+        if IsWindow(h)==0 || IsWindowVisible(h)==0 || IsIconic(h)!=0 || GetClientRect(h,&mut r)==0 || x<0 || y<0 || x>=r.right || y>=r.bottom || x>32767 || y>32767 {return Err("Cible ou coordonnées invalides".into());}
+        let mut p=POINT{x,y};
+        if ClientToScreen(h,&mut p)==0 {return Err("Conversion écran impossible".into());}
+        if emergency(){return Err("Annulé par F8".into());}
+        if method==Method::Physical {
+            if GetForegroundWindow()!=h || WindowFromPoint(p)!=h {return Err("Fenêtre cible non active ou point masqué".into());}
+            if SetCursorPos(p.x,p.y)==0 {return Err("Déplacement refusé".into());}
+            if GetForegroundWindow()!=h || WindowFromPoint(p)!=h || emergency(){return Err("Cible modifiée".into());}
+            let (down,up)=if action==Action::Right {(MOUSEEVENTF_RIGHTDOWN,MOUSEEVENTF_RIGHTUP)}else{(MOUSEEVENTF_LEFTDOWN,MOUSEEVENTF_LEFTUP)};
+            let mut events:Vec<INPUT>=Vec::new();
+            for _ in 0..if action==Action::Double {2}else{1} {
+                for flags in [down,up] {let mut event:INPUT=std::mem::zeroed();event.r#type=INPUT_MOUSE;event.Anonymous.mi.dwFlags=flags;events.push(event);}
+            }
+            let n=SendInput(events.len() as u32,events.as_ptr(),std::mem::size_of::<INPUT>() as i32);
+            return Ok(format!("SendInput : {n}/{} événements acceptés",events.len()));
+        }
+        let lp=((y as u32)<<16 | x as u32) as LPARAM;
+        let (down,up,key)=if action==Action::Right {(WM_RBUTTONDOWN,WM_RBUTTONUP,2)}else{(WM_LBUTTONDOWN,WM_LBUTTONUP,1)};
+        let mut messages=vec![(WM_MOUSEMOVE,0),(down,key),(up,0)];
+        if action==Action::Double {messages.extend([(WM_LBUTTONDBLCLK,1),(up,0)]);}
+        for (msg,key) in messages {
+            if method==Method::Post {
+                if PostMessageW(h,msg,key,lp)==0 {return Err("PostMessage refusé".into());}
+            } else {
+                let mut result=0usize;
+                if SendMessageTimeoutW(h,msg,key,lp,SMTO_ABORTIFHUNG|SMTO_BLOCK,100,&mut result)==0 {return Err("SendMessageTimeout : échec ou délai dépassé".into());}
+            }
+        }
+        Ok("Messages transmis ; réception effective non confirmée".into())
+    }
+}
+#[cfg(not(windows))]
+fn execute(_:isize,_:Method,_:Action,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
