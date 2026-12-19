@@ -41,6 +41,38 @@ pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Opti
   let c=image.pixels[(y*step+2)*w+x*step+2];
   mask[y*gw+x]=c.r()>=15 && c.r()<=100 && c.g()>=15 && c.g()<=105 && c.r().abs_diff(c.g())<=14 && c.b()>=c.r().saturating_add(8) && c.b()>=c.g().saturating_add(7) && c.b()<=145;
  }}
+
+ // Detect the title strip independently of connected body/background regions.
+ let header=|x:usize,y:usize|{let c=image.pixels[(y*step+2)*w+x*step+2];c.r()>=60&&c.r()<=115&&c.r().abs_diff(c.g())<=12&&c.b()>=c.r().saturating_add(17)&&c.b()<=150};
+ let mut anchor=None;
+ let mut anchor_score=0.0_f64;
+ for y in 1..gh {
+  let mut x=0;
+  while x<gw {
+   if !header(x,y){x+=1;continue;}
+   let l=x;while x<gw&&header(x,y){x+=1;}
+   let bw=x-l;if bw<35||bw>gw*3/4{continue;}
+   let bh=(bw as f64/PANEL_RATIO).round() as usize;
+   if y+bh>gh{continue;}
+   // Prefer the upper edge of the strip, not a row inside it.
+   let mut above=0;let mut body=0;let mut title=0;
+   for k in 1..10 {
+    let xx=l+bw*k/10;
+    if header(xx,y-1){above+=1;}
+    if header(xx,y+(bw/25).max(1)){title+=1;}
+    for j in [2,4,6,8] {if mask[(y+bh*j/10)*gw+xx]{body+=1;}}
+   }
+   if above>3||title<5||body<27{continue;}
+   let mut white=0;
+   for yy in y..(y+(bw/12).max(2)).min(gh){for xx in l+bw/4..l+bw*3/4{
+    let c=image.pixels[(yy*step+2)*w+xx*step+2];if c.r()>180&&c.g()>180&&c.b()>180{white+=1;}
+   }}
+   if white<bw/5{continue;}
+   let score=body as f64+title as f64+ (white as f64/bw as f64).min(3.0)*5.0;
+   if score>anchor_score{anchor_score=score;anchor=Some(((l*step) as i32,(y*step) as i32,(bw*step) as i32,(bh*step) as i32));}
+  }
+ }
+ if anchor.is_some(){return anchor;}
  // Close one-cell gaps without connecting distant regions.
  let mut dilated=mask.clone();
  for y in 1..gh-1 {for x in 1..gw-1 {let i=y*gw+x;dilated[i]=mask[i]||mask[i-1]||mask[i+1]||mask[i-gw]||mask[i+gw];}}
