@@ -127,3 +127,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 ## 0.6.8
 - Surveillance continue du focus et panneau d'attente récurrent.
 - Suspension de capture et du chronomètre, reprise automatique après retour du focus.
+
+## 0.6.9
+- Modernisation des panneaux centraux, typographie Segoe UI, coins arrondis et pause compacte.
