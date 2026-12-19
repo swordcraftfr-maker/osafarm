@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4
+- Contour de fenetre colore selon l'etat de session, comme le logo.
+- Compilation Windows non verifiee.
+
+
 ## 0.4.3
 - Etat actif, pause ou arret et chronometre par session sur overlay.
 - Boutons colores selon etat, rendu BGRA/DWM conserve.
