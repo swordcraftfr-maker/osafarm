@@ -96,6 +96,7 @@ pub struct Session {
     escape_at:Option<Instant>,
     map_loading:bool,
     map_stable:u8,
+    invocation_mask:u8,
     combat_black_seen:bool,
     return_frames:u8,
     victory_ocr:Option<std::sync::mpsc::Receiver<bool>>,
@@ -142,7 +143,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -195,6 +196,7 @@ impl Session {
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
+                overlay::Command::InvocationSlot(i)=>{if i<8{self.invocation_mask^=1u8<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
                 overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
                 overlay::Command::Start=>self.start(),
@@ -324,6 +326,7 @@ impl Session {
         let stats=format!("{}|VIT {}  FOR {}|INT {}  CHA {}|AGI {}  SAG {}",if self.character.name.is_empty(){"Personnage"}else{&self.character.name},self.character.stats[0].map_or("?".into(),|v|v.to_string()),self.character.stats[1].map_or("?".into(),|v|v.to_string()),self.character.stats[2].map_or("?".into(),|v|v.to_string()),self.character.stats[3].map_or("?".into(),|v|v.to_string()),self.character.stats[4].map_or("?".into(),|v|v.to_string()),self.character.stats[5].map_or("?".into(),|v|v.to_string()));
         let stats=format!("{stats}|{}|{}|{}",if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice},if ready{"Clavier disponible"}else{"Clavier non validé"},if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
+        let stats=format!("{stats}|{}",self.invocation_mask);
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
