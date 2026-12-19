@@ -179,7 +179,7 @@ impl eframe::App for App {
                     }
                 });
             }
-            else if self.page==3 {ui.heading("Analyse des groupes");if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());}
+            else if self.page==3 {ui.heading("Détection directe des monstres");if ui.button(if s.monster_test{"Arrêter la détection"}else{"Détecter les monstres"}).clicked(){s.toggle_monsters();}if ui.add_enabled(s.monster_test,egui::Button::new("Tester un clic unique")).clicked(){s.request_monster_click();}ui.separator();ui.heading("Analyse des groupes");if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());}
             else if self.page==9 {self.shortcuts.ui(ui);}
             else if self.page==10 {s.input.ui(ui,s.target);ui.separator();ui.heading("Diagnostic des groupes");if ui.button("Lancer / annuler l’analyse Z").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());for g in s.farm_results(){ui.label(format!("Niveau OCR : {:?} | XP OCR : {:?}",g.raw_level,g.raw_xp));}}
             else {ui.label("Module non implémenté.");}
