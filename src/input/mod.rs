@@ -418,6 +418,6 @@ fn close_inventory(h:isize,w:isize)->Result<(),String>{
 fn close_inventory(_:isize,_:isize)->Result<(),String>{Err("Windows requis".into())}
 
 #[cfg(windows)]
-fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAndMessaging::*;GetAncestor(GetForegroundWindow(),GA_ROOT)==h as _}}
+pub fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAndMessaging::*;GetAncestor(GetForegroundWindow(),GA_ROOT)==h as _}}
 #[cfg(not(windows))]
-fn game_active(_:isize)->bool{false}
+pub fn game_active(_:isize)->bool{false}
