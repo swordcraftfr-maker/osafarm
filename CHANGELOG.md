@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Clavier : le test devient un diagnostic facultatif. PRÊT, invocation, engagement et fin de tour ne l'attendent plus ; le destinataire est résolu au moment de l'envoi, et un échec s'affiche dans le bandeau.
 - Validation clavier : le panneau est prioritaire sur le farm manuel et le combat, qui le masquaient alors que le test continuait (il ne s'affichait donc plus). Après 3 s, un envoi I / PostMessage accepté par Windows ferme le panneau et journalise « Clavier validé automatiquement » ; en cas d'échec le panneau permet de réessayer. La calibration ne masque plus le panneau ; les règles des autres barres sont inchangées.
 - Overlay : Ctrl garde son rôle (quadrillage de sorts et bandeau au survol) ; seul le panneau de validation reste affiché et cliquable sans Ctrl, pour ne pas gêner le test d'inventaire.
 - Validation clavier : plus de panneau ni de question — après le test I, un envoi réussi vaut validation ; le panneau ne s'ouvre plus tout seul. La fenêtre n'exige jamais Ctrl, il sert seulement à garder le bandeau affiché au survol.

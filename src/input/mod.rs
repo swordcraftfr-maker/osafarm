@@ -32,11 +32,10 @@ impl Diagnostic {
         self.keyboard_prompt=bound;
     }
     pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
-    // Validation tied to the target window only: the child that received the test
-    // can be recreated by the game, and requiring it to stay alive made the
-    // validation expire at once ("toujours clavier non vérifié"). Every send
-    // path still re-resolves the recipient and checks it strictly.
-    pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,_)|root==h&&window_usable(h))}
+    // The keyboard test is a diagnostic only: the automation never waits for it
+    // (Romain, 16h51). A send that cannot reach the game reports its error in the
+    // banner, and every send path still checks the recipient itself.
+    pub fn keyboard_ready(&self,_h:isize)->bool {true}
     pub fn emergency_pressed(&self)->bool {emergency()}
     pub fn keyboard_panel(&self)->Option<u8>{if self.keyboard_confirm.is_some(){Some(2)}else if self.keyboard_prompt {Some(if self.key_pending.is_some(){1}else{0})}else{None}}
     fn start_keyboard_test(&mut self, now: Instant, h: isize, method: Method, character: bool) {
@@ -538,23 +537,46 @@ pub fn game_active(h:isize)->bool {unsafe {use windows_sys::Win32::UI::WindowsAn
 pub fn game_active(_:isize)->bool{false}
 
 #[cfg(windows)]
+fn recipient_at(h:isize)->Option<isize>{
+ use windows_sys::Win32::{Foundation::*,Graphics::Gdi::{ClientToScreen,ScreenToClient},UI::WindowsAndMessaging::*};
+ unsafe{
+  let root=h as HWND;
+  if IsWindow(root)==0||IsIconic(root)!=0{return None;}
+  let mut r:RECT=std::mem::zeroed();
+  if GetClientRect(root,&mut r)==0||r.right<=0||r.bottom<=0{return None;}
+  let mut p=POINT{x:r.right/2,y:r.bottom/2};
+  if ClientToScreen(root,&mut p)==0{return None;}
+  let mut child=root;
+  for _ in 0..32{
+   let mut local=p;
+   if ScreenToClient(child,&mut local)==0{break;}
+   let next=ChildWindowFromPointEx(child,local,CWP_SKIPINVISIBLE|CWP_SKIPDISABLED|CWP_SKIPTRANSPARENT);
+   if next.is_null()||next==child{break;}
+   child=next;
+  }
+  (GetAncestor(child,GA_ROOT)==root).then_some(child as isize)
+ }
+}
+#[cfg(not(windows))]
+fn recipient_at(_:isize)->Option<isize>{None}
+#[cfg(windows)]
 pub fn window_exists(h:isize)->bool {unsafe {windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(h as _)!=0}}
 #[cfg(not(windows))]
 pub fn window_exists(_:isize)->bool {false}
 
 impl Diagnostic {
- pub fn show_groups(&mut self,h:isize)->Result<(),String>{let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;group_key(h,w,true)?;self.groups_held=Some((h,w));Ok(())}
+ pub fn show_groups(&mut self,h:isize)->Result<(),String>{let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;group_key(h,w,true)?;self.groups_held=Some((h,w));Ok(())}
  pub fn release_groups(&mut self){if let Some((h,w))=self.groups_held.take(){if let Err(e)=group_key(h,w,false){self.log.push(e);}}}
  pub fn dismiss_result(&self,h:isize)->Result<(),String>{
- let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Clavier non validé")?;
+ let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
  character_key(h,w,0x1b)
  }
  pub fn ready_combat(&self,h:isize)->Result<(),String>{
-  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;
+  let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
   spell_shortcut_impl(h,w,"F1")
  }
  pub fn open_character(&self,h:isize)->Result<(),String>{
-  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez d'abord le clavier avec I")?;
+  let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
   character_key(h,w,0x43)
  }
 }
@@ -597,7 +619,7 @@ pub fn calibration_click()->bool {false}
 
 impl Diagnostic {
  pub fn spell_shortcut(&self,h:isize,key:&str)->Result<(),String>{
-  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Clavier non validé")?;
+  let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
   spell_shortcut_impl(h,w,key)
  }
 }
