@@ -159,7 +159,7 @@ impl eframe::App for App {
                 });
             }
             else if self.page==9 {self.shortcuts.ui(ui);}
-            else if self.page==10 {s.input.ui(ui,s.target);}
+            else if self.page==10 {s.input.ui(ui,s.target);ui.separator();ui.heading("Diagnostic Combat auto");if ui.button("Lancer / annuler l’analyse Z").clicked(){s.toggle_farm();}ui.label(s.farm_status());}
             else {ui.label("Module non implémenté.");}
         });
         if self.sessions.iter().any(|s|s.target.is_some()) {let hz=self.sessions.iter().filter(|s|s.panel_test && s.running()).filter_map(|s|s.target).map(vision::refresh_hz).max();ctx.request_repaint_after(hz.map_or(Duration::from_millis(100),|hz|Duration::from_secs_f64(1.0/hz.max(1) as f64)));}
