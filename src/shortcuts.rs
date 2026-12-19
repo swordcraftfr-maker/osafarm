@@ -7,7 +7,7 @@ impl Default for Profile {
   for (label,key,hold) in [
    ("Inventaire","I",false),("Interactions","Y",true),("Informations monstres hors combat","Z",false),
    ("Informations des entités","",false),("Passer son tour","",false),("Prêt en combat","",false),
-   ("Caractéristiques","",false),("Sorts","",false),("Carte du monde","",false),("Quêtes","",false),
+   ("Caractéristiques","C",false),("Sorts","",false),("Carte du monde","",false),("Quêtes","",false),
    ("Métiers","",false),("Bestiaire","",false),("Amis","",false),("Guilde","",false),("Alliance","",false),
    ("Monture","",false),("Succès","",false),("Équipement","",false),("Chat","",false),("Fermer une fenêtre","",false),
    ("Mode tactique","",false),("Mode créatures","",false),("Afficher la grille","",false),("Afficher les PV","",false),
