@@ -179,3 +179,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.2
 - HUD personnage en grille avec icônes et ajustement des zones OCR.
+
+## 0.8.3
+- Bouton Actualiser intégré à la fiche HUD et remplacement des formes manuelles par des glyphes système.
