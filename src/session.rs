@@ -273,6 +273,7 @@ impl Session {
  if self.map_loading{self.map_stable=self.map_stable.saturating_add(1);if self.map_stable>=4{self.map_loading=false;self.log_event("TRANSITION MAP_STABLE");}}
  let placement=crate::farming::placement_visible(&image);
  let hud_turn=!self.map_loading&&!placement&&crate::farming::turn_visual_candidate(&image);
+ if placement || hud_turn {self.spell_in_combat=true;}
  // A session can be armed after combat has already started.
  if hud_turn && self.engage_armed && self.running() && !self.combat_pending {
  self.combat_pending=true;
@@ -315,7 +316,7 @@ impl Session {
  self.invocation_wait=Some(Instant::now()+Duration::from_millis(1500));
  }
  } else if let Some(slot)=(0..24usize).find(|i|self.invocation_mask & !self.invocation_attempted & (1u32<<*i)!=0) {
- if let Some((x,y,r,b))=self.combat_spell_rect {
+ if let Some((x,y,r,b))=self.combat_spell_rect.filter(|_|self.spell_in_combat) {
  if r<=image.size[0] && b<=image.size[1] && r>x && b>y {
  self.invocation_attempted|=1u32<<slot;
  let sx=x+(2*(slot%12)+1)*(r-x)/24;
@@ -344,7 +345,7 @@ impl Session {
  self.result_seen=true;self.result_clear=4;self.log_event("TRANSITION MAP_RETURN_FALLBACK");
  }
  if let Some(at)=self.escape_at{if at.elapsed()<Duration::from_secs(5){self.farm_notice=format!("Retour carte : attente {} s",5-at.elapsed().as_secs());}else if self.combat_pending{self.farm_notice=format!("Retour carte : confirmation {}/4",self.result_clear);}}
- if self.result_seen&&self.result_clear>=4&&self.victory_ocr.is_none()&&!self.map_loading&&!placement&&!victory&&self.escape_at.map_or(true,|at|at.elapsed()>=Duration::from_secs(5)){self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.farm_notice="Résultat fermé : reprise de la recherche".into();self.log_event("TRANSITION RESULT_CLOSED");}
+ if self.result_seen&&self.result_clear>=4&&self.victory_ocr.is_none()&&!self.map_loading&&!placement&&!victory&&self.escape_at.map_or(true,|at|at.elapsed()>=Duration::from_secs(5)){self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.spell_in_combat=false;self.farm_notice="Résultat fermé : reprise de la recherche".into();self.log_event("TRANSITION RESULT_CLOSED");}
                             if self.engage_armed&&!hud_turn&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&!self.input.keyboard_ready(h){self.farm_notice="Validez le clavier avant engagement".into();if self.input.keyboard_panel().is_none(){self.input.open_keyboard_prompt();}}
                             if self.engage_armed&&!self.map_loading&&!self.combat_pending&&!placement&&!victory&&self.running()&&!self.input.emergency_pressed()&&self.input.keyboard_ready(h)&&self.input.keyboard_panel().is_none(){
                                 self.farm_notice=format!("Recherche : {} candidats",candidates.len());if let Some(g)=candidates.first(){self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>{self.combat_pending=true;self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.ready_sent=false;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;"Clic transmis : attente placement".into()},Err(e)=>{self.engage_armed=false;e}};}
@@ -395,8 +396,8 @@ impl Session {
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}",self.invocation_mask);
         let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
-        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|(if self.combat_pending||self.spell_in_combat{&self.combat_spell_icons}else{&self.spell_icons}).get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
-        let stats=format!("{stats}|{}",(if self.combat_pending||self.spell_in_combat{self.combat_spell_rect}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
+        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},(0..24).map(|i|(if self.spell_in_combat{&self.combat_spell_icons}else{&self.spell_icons}).get(i).map(String::as_str).unwrap_or("")).collect::<Vec<_>>().join("|"));
+        let stats=format!("{stats}|{}",(if self.spell_in_combat{self.combat_spell_rect}else{self.spell_rect}).map(|(x,y,r,b)|format!("{x},{y},{r},{b}")).unwrap_or_default());
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
