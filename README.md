@@ -197,3 +197,7 @@ Version 0.12.4 : correction des indices du HUD et quadrillage de calibration sur
 - Sélection par clic dans la barre calibrée en combat, masque des invocations, attente 800 ms, comparaison des pixels bleus avant/après, clic candidat, attente 1500 ms.
 - Détection du tour visuelle uniquement ; OCR du tour, confirmation de réussite, double calibration et passage automatique non implémentés.
 - Compilation et validation Windows non effectuées. Utilisation expérimentale uniquement.
+
+
+## Correctif engagement et combat
+Réinitialisation à l'armement, priorité au HUD de tour, récupération d'un combat déjà commencé, délai de confirmation de 12 secondes avec désarmement si échec, calibration combat indépendante du verrou d'engagement. Compilation et validation Windows non effectuées.
