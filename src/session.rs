@@ -136,7 +136,7 @@ impl Session {
     }
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Commande reçue : activez le jeu".into();if !self.running()&&!self.focus_paused{self.start();}}
-    fn cancel_farm(&mut self){self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_keyboard_prompted=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
+    fn cancel_farm(&mut self){if self.farm_since.is_some(){if let Some(h)=self.target{self.input.release_groups(h);}}self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_keyboard_prompted=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
     pub fn pause(&mut self) { self.cancel_farm(); self.panel=None; self.focus_paused=false; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.status="En pause".into(); }
     pub fn stop(&mut self) { self.cancel_farm(); self.ocr_job=None;self.ocr_requested=false; self.panel_test=false;self.panel_open_pending=false; self.panel=None; self.focus_paused=false; self.input.cancel(); self.started=None; self.elapsed=Duration::ZERO; self.worker=None; self.fps=0.0; self.latency=None; self.changed=None; self.status="Arrêté".into(); }
     pub fn refresh_character(&mut self){if self.target.is_none()||self.ocr_job.is_some(){return;}self.ocr_requested=true;self.ocr_since=Instant::now();self.ocr_status="Activez le jeu ; ouverture C".into();self.panel_open_pending=self.panel.is_none();if let Some(h)=self.target{if self.running(){self.worker=Some(Worker::start(h,true));}}}
@@ -191,20 +191,20 @@ impl Session {
         let ready=self.target.is_some_and(|h|self.input.keyboard_ready(h));
         if self.farm_requested {
             if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
-                self.farm_since=None;self.farm_job=None;
+                if self.farm_since.take().is_some(){if let Some(h)=self.target{self.input.release_groups(h);}}self.farm_job=None;
                 self.farm_notice=if !selected||inactive {"Analyse : pause, jeu inactif"}else if !ready {"Analyse : pause, validez le clavier"}else if self.ocr_busy() {"Analyse : attente OCR personnage"}else{"Analyse : session en pause"}.into();
                 if selected&&!ready&&self.input.keyboard_panel().is_none() {self.input.open_keyboard_prompt();self.farm_keyboard_prompted=true;}
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
                 self.farm_keyboard_prompted=false;
                 if let Some(h)=self.target {match self.input.show_groups(h){
-                    Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z envoyé : vérifiez les bandeaux".into();},
+                    Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z maintenu : capture dans 2,5 s".into();},
                     Err(e)=>{self.farm_requested=false;self.farm_notice=e;}
                 }}
             }
         }
-        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(1200)){
+        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(2500)){
             self.farm_since=None;
-            if let Some(h)=self.target{let(tx,rx)=std::sync::mpsc::channel();self.farm_job=Some(rx);std::thread::spawn(move||{let result=if crate::input::game_active(h){vision::capture(Some(h)).and_then(|image|crate::farming::scan(&image))}else{Err("Jeu inactif".into())};let _=tx.send(result);});}
+            if let Some(h)=self.target{let captured=if crate::input::game_active(h){vision::capture(Some(h))}else{Err("Jeu inactif".into())};self.input.release_groups(h);let(tx,rx)=std::sync::mpsc::channel();self.farm_job=Some(rx);std::thread::spawn(move||{let _=tx.send(captured.and_then(|image|crate::farming::scan(&image)));});}
         }
         if let Some(rx)=&self.farm_job{match rx.try_recv(){
             Ok(result)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice=match result{Ok(groups)=>{let count=groups.iter().filter(|g|g.level>0&&g.xp>0).count();let msg=if count>0{format!("{count}/{} fiables | meilleur : {} XP",groups.len(),groups[0].xp)}else{format!("0/{} fiables : vérifiez Z",groups.len())};self.farm_groups=groups;self.farm_observed=Some(Instant::now());msg},Err(e)=>e};},
