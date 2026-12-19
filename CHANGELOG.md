@@ -102,3 +102,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.6.0
 - Catalogue éditable des raccourcis du jeu et des 24 sorts.
+
+## 0.6.1
+- Cartes adaptatives, recherche et catégories de raccourcis.
