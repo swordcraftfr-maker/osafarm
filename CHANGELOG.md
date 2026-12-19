@@ -281,3 +281,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.8
 - Rétablissement de la recherche indépendante du détecteur de victoire et diagnostics d’attente.
+
+## 0.11.9
+- Journal persistant des actions et états du farming.
