@@ -140,3 +140,5 @@ Version 0.9.6 : pression Z temporisée à 80 ms, attente visuelle 1,2 s et diagn
 Version 0.9.7 : analyse des groupes, rectangles temporaires sur les lignes niveau/XP, meilleur en jaune, autres fiables en turquoise, lectures partielles en orange.
 
 Version 0.9.8 : maintien Z 2,5 s jusqu’à la capture, relâchement avant OCR ; HUD masqué au survol sauf Ctrl.
+
+Version 0.9.9 : capture après 350 ms, seuil OCR XP abaissé pour le texte coloré et résultats bruts dans Souris et entrées.
