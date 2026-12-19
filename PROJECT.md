@@ -82,3 +82,6 @@ Refonte ergonomique des raccourcis, 51 commandes conservées. Persistance et ém
 
 ## Etat v0.6.2
 Correction du layout hérité horizontal des cartes de raccourcis. Validation Windows et redimensionnement à confirmer.
+
+## Etat v0.6.3
+C ouvre les caractéristiques selon utilisateur. Prévoir ouverture par PostMessage, confirmation visuelle du panneau, lecture OCR calibrée et fermeture contrôlée. Non implémenté à ce stade.
