@@ -154,3 +154,5 @@ Version 0.10.3 : diagnostic continu sans dépendance à la touche Z, filtre chro
 Version 0.10.4 : détection du bandeau entier par composantes chromatiques connexes, puis extraction des deux lignes pour OCR.
 
 Version 0.10.5 : tableau des XP proposées par les deux lectures OCR, y compris les candidats non confirmés.
+
+Version 0.11.0 : détection directe expérimentale des monstres noirs, rectangles et test de clic unique SendMessage depuis Farming. OCR conservé.
