@@ -146,3 +146,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.7.4
 - Stabilisation du contour et tentative d'exclusion des bordures de la capture écran.
+
+## 0.7.5
+- Verrouillage des dimensions du contour et rejet des candidats de taille incohérente.
