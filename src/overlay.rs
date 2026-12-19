@@ -1,5 +1,5 @@
 #[derive(Clone, Copy)]
-pub enum Command { Start, Pause, Stop }
+pub enum Command { Start, Pause }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State { Running, Paused, Stopped }
 #[cfg(windows)]
@@ -30,11 +30,11 @@ mod platform {
         if bitmap.is_null() || bits.is_null() { if !bitmap.is_null(){DeleteObject(bitmap);} DeleteDC(dc); return false; }
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
-        pixels.fill(match i {4=>0xff10151f,5=>if state==State::Running {0xff26343b} else {0xff186957},6=>if state==State::Running {0xff644d23} else {0xff26343b},7=>if state==State::Stopped {0xff26343b} else {0xff703039},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
+        pixels.fill(match i {4=>0xff10151f,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
         if i>=5 {
             for yy in 0..t { for xx in 0..w {
                 let dx=xx-w/2; let dy=yy-t/2;
-                let mark=match i {5=> dx>=-5 && dx<=6 && dy.abs()<= (6-dx)/2,6=>dy.abs()<=6 && (dx.abs()==2 || dx.abs()==3 || dx.abs()==4),_=>dx.abs()<=5 && dy.abs()<=5};
+                let mark=if state==State::Running {dy.abs()<=6 && (2..=4).contains(&dx.abs())} else {dx>=-5 && dx<=6 && dy.abs()<= (6-dx)/2};
                 if mark {pixels[(yy*w+xx) as usize]=0xfff7ede5;}
             }}
         }
@@ -56,23 +56,23 @@ mod platform {
         SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
         ok
     }
-    pub struct Outline { bars: [HWND; 8], geometry: [Option<(i32,i32,i32,i32)>; 8], visual: Option<(State,u64)> }
+    pub struct Outline { bars: [HWND; 6], geometry: [Option<(i32,i32,i32,i32)>; 6], visual: Option<(State,u64)> }
     impl Default for Outline {
-        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 8], geometry: [None; 8], visual:None } }
+        fn default() -> Self { Self { bars: [std::ptr::null_mut(); 6], geometry: [None; 6], visual:None } }
     }
     impl Outline {
         pub fn hide(&mut self) {
             unsafe { for h in self.bars { if !h.is_null() { ShowWindow(h, SW_HIDE); } } }
-            self.geometry = [None; 8]; self.visual=None;
+            self.geometry = [None; 6]; self.visual=None;
         }
         pub fn command(&mut self)->Option<Command> {
             unsafe {
                 let mut result=None;
-                for i in 5..8 {
+                for i in 5..6 {
                     let h=self.bars[i];
                     if !h.is_null() && GetWindowLongPtrW(h,GWLP_USERDATA)!=0 {
                         SetWindowLongPtrW(h,GWLP_USERDATA,0);
-                        if self.geometry[i].is_some() {result=Some(match i {5=>Command::Start,6=>Command::Pause,_=>Command::Stop});}
+                        if self.geometry[i].is_some() {result=self.visual.map(|(state,_)|if state==State::Running {Command::Pause} else {Command::Start});}
                     }
                 }
                 result
@@ -92,8 +92,8 @@ mod platform {
                 wc.lpfnWndProc=Some(control_proc);
                 wc.lpszClassName=controls.as_ptr();
                 RegisterClassW(&wc);
-                let logo_fits = w >= 390 && t >= 80;
-                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,32),(r.left+290,r.top+36,28,32),(r.left+320,r.top+36,28,32),(r.left+350,r.top+36,28,32)];
+                let logo_fits = w >= 320 && t >= 80;
+                let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,276,32),(r.left+290,r.top+36,28,32)];
                 let mut changed=false;
                 let mut complete=true;
                 let visual_changed=self.visual!=Some((state,seconds));
