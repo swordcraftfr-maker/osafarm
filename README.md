@@ -18,6 +18,8 @@ L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z
 
 Sur la carte, l’engagement attend deux captures concordantes avant le premier clic. Si aucun combat n’est confirmé sous 4 s, il cherche un autre groupe stable, sans recliquer au même endroit. Un deuxième clic non confirmé, ou un envoi refusé par Windows, demande un réarmement manuel. Le journal distingue `ACTION CLICK`, `ENGAGEMENT CONFIRMED` et `ENGAGEMENT TIMEOUT`.
 
+La détection hors combat inclut désormais les petites silhouettes mesurées sur la capture d’Incarnam, même à 2560 px de large. Le nombre affiché reste un nombre de silhouettes candidates, pas un décompte de groupes ; leur stabilité et la confirmation d’engagement sont vérifiées séparément.
+
 Pour un F1 lent, comparez `ACTION F1` avec `F1 PHASE_CHANGED` (tour actif observé et délai depuis le dernier envoi accepté), ou cherchez `F1 UNCONFIRMED` (placement toujours visible après le dernier délai). Ces lignes distinguent un envoi Win32 d’un changement d’écran ; elles ne mesurent pas un temps de réponse garanti.
 
 Pour un sort muet, comparez `INVOCATION SELECT`, `INVOCATION SCAN` et `INVOCATION TARGET` ou `INVOCATION NO TARGET`. La recherche peut cliquer une case confirmée dès la première capture exploitable après 180 ms ; elle continue jusqu’à la capture suivant 900 ms si aucune case n’est confirmée. Un clic transmis ne confirme pas l’apparition de la créature.

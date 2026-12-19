@@ -9,7 +9,8 @@ pub const FARM_FRAME_MIN: [usize; 2] = [320, 240];
 pub const PANEL_FRAME_MIN: [usize; 2] = [160, 240];
 pub const GROUP_W: [usize; 2] = [65, 360];
 pub const GROUP_H_OVER_W: [usize; 2] = [55, 400]; // percent in reference geometry
-pub const MONSTER_W: [usize; 2] = [24, 72];
+// Incarnam screenshots contain 38–42 px bodies at a ~2560 px client width.
+pub const MONSTER_W: [usize; 2] = [18, 72];
 pub const MONSTER_H_OVER_W: [usize; 2] = [85, 145];
 pub const COMPONENT_FILL_PERCENT: usize = 55;
 pub const GROUP_INSET_W: usize = 2;
@@ -100,10 +101,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reference_component_limits_match_legacy_including_rounding() {
+    fn reference_component_limits_preserve_rounding() {
         for (width, aspect, legacy_width, lo, hi) in [
             (GROUP_W, GROUP_H_OVER_W, 65..=360, 55, 400),
-            (MONSTER_W, MONSTER_H_OVER_W, 24..=72, 85, 145),
+            (MONSTER_W, MONSTER_H_OVER_W, 18..=72, 85, 145),
         ] {
             for bw in (2..=420).step_by(2) {
                 assert_eq!(in_width_range(1280, bw, width), legacy_width.contains(&bw));

@@ -205,6 +205,19 @@ mod tests {
  }
 
  #[test]
+ fn monster_boxes_include_small_incarnam_bodies_but_not_narrow_noise(){
+  for size in geo::TEST_SIZES {
+   let mut frame=egui::ColorImage::new(size,SKY);
+   paint(&mut frame,[460,350,480,373],BLUE_GREY); // ~40 × 46 at 2560-wide
+   paint(&mut frame,[520,350,536,370],BLUE_GREY); // below the measured band
+   paint(&mut frame,[600,350,623,360],BLUE_GREY); // flat decoration
+   let boxes=monster_boxes(&frame);
+   assert_eq!(boxes.len(),1,"at {size:?}");
+   assert!(boxes[0].x.abs_diff(geo::x(size[0],470) as i32)<=2);
+  }
+ }
+
+ #[test]
  fn monster_boxes_keep_bright_eyes_and_reject_clipped_candidates(){
   let [w,h]=[1465,1167]; // odd size exercises the last half-resolution sample
   let mut frame=egui::ColorImage::new([w,h],SKY);
