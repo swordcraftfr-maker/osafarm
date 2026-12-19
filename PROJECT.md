@@ -184,3 +184,6 @@ Détecteur expérimental de bandeaux, classement XP brute puis niveau. Pas de cl
 
 ## Etat v0.9.1
 Garde clavier/focus/session/OCR avant analyse farming, résultats en cours abandonnés lors d'une suspension. Reprise de la demande par nouvel envoi Z. Pas de clic automatique. Validation Windows requise.
+
+## Etat v0.9.2
+HUD natif réorganisé ; état farming intégré au panneau et bouton contextuel. Moteur inchangé, observation uniquement.
