@@ -47,3 +47,6 @@ Diagnostic manuel par session dans src/input/mod.rs. Pas de souris indépendante
 
 ## Etat v0.5.1
 Notification de test sur overlay, diagnostic Win32 amélioré. Compilation Windows non vérifiée.
+
+## Etat v0.5.2
+Ciblage au curseur, raccourci armé à usage unique et cercle transparent pendant le délai. Validation Windows en attente.
