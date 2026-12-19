@@ -262,3 +262,6 @@ Confirmation textuelle obligatoire avant fermeture automatique. OCR asynchrone, 
 
 ## Etat v0.11.11
 Chargement détecté par noir central ou erreur de capture. Quatre observations non noires avant actions. Le verrou exige toujours un résultat confirmé ; un écran noir seul ne prouve pas la fin du combat. Validation Windows requise.
+
+## Etat v0.11.12
+Retour de carte alternatif sans OCR de victoire. Écran noir réel après F1 + délai de cinq secondes, quatre captures non noires puis trois observations avec candidats sans placement ni résultat visuel. Heuristique : ne prouve pas formellement le retour hors combat. Validation Windows requise.
