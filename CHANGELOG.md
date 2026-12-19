@@ -94,3 +94,5 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.5.8
 - Refonte de l'interface de test souris et journal.
+
+- Correctif 0.5.8 : type f32 explicite pour la bordure du diagnostic.
