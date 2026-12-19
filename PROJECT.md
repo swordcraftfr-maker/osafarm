@@ -88,3 +88,6 @@ C ouvre les caractéristiques selon utilisateur. Prévoir ouverture par PostMess
 
 ## Etat v0.6.4
 Régression clavier signalée. Recherche du HWND Chromium, coordonnées centrales si non initialisées, refus si ambigu. Hypothèse à vérifier sur Windows.
+
+## Etat v0.6.5
+Validation clavier manuelle via inventaire, fermeture demandée sur confirmation et HWND mémorisé par diagnostic. Pas de vérification OCR ni pause automatique du farming implémentée.
