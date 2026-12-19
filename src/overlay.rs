@@ -18,6 +18,7 @@ mod platform {
                 let w=r.right-r.left; let t=r.bottom-r.top;
                 if w<8 || t<8 { self.hide(); return; }
                 let class: Vec<u16> = "STATIC".encode_utf16().chain(Some(0)).collect();
+                let logo_fits = w >= 180 && t >= 80;
                 let positions=[(r.left,r.top,w,2),(r.left,r.bottom-2,w,2),(r.left,r.top,2,t),(r.right-2,r.top,2,t),(r.left+12,r.top+36,156,32)];
                 let mut cursor: POINT = std::mem::zeroed();
                 let cursor_ok = GetCursorPos(&mut cursor)!=0;
@@ -28,7 +29,7 @@ mod platform {
                         SetLayeredWindowAttributes(self.bars[i],0,255,LWA_ALPHA);
                     }
                     let bar=self.bars[i];
-                    if i==4 && (w<180 || t<80 || (cursor_ok && cursor.x>=x-8 && cursor.x<x+w+8 && cursor.y>=y-8 && cursor.y<y+t+8)) {
+                    if i==4 && (!logo_fits || (cursor_ok && cursor.x>=x-8 && cursor.x<x+w+8 && cursor.y>=y-8 && cursor.y<y+t+8)) {
                         ShowWindow(bar, SW_HIDE);
                         continue;
                     }
