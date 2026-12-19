@@ -191,3 +191,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.6
 - Pictogrammes élémentaires originaux et démarrage non bloquant en cas d'échec OCR.
+
+## 0.8.7
+- Remplacement des pictogrammes Force, Agilité et Sagesse.
