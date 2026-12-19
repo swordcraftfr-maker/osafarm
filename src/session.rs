@@ -97,6 +97,10 @@ pub struct Session {
     map_loading:bool,
     map_stable:u8,
     invocation_mask:u32,
+    spell_calibrating:bool,
+    spell_first:Option<(i32,i32)>,
+    spell_key_down:bool,
+    spell_icons:Vec<String>,
     combat_black_seen:bool,
     return_frames:u8,
     victory_ocr:Option<std::sync::mpsc::Receiver<bool>>,
@@ -143,7 +147,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -196,6 +200,7 @@ impl Session {
 
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
+                overlay::Command::CalibrateSpells=>{self.cancel_farm();self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : F9"}else{"Calibration annulée"}.into();},
                 overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
                 overlay::Command::CombatAuto=>{self.engage_armed=!self.engage_armed;self.farm_notice=if self.engage_armed{"Engagement armé"}else{"Engagement désactivé"}.into();},
                 overlay::Command::ConfirmEnd=>{if self.combat_pending{self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.victory_frames=0;self.farm_notice="Fin confirmée : réactivez engagement".into();}},
@@ -225,7 +230,10 @@ impl Session {
                 if !self.running(){self.start();}
             }
         }
-        if self.input.emergency_pressed(){self.cancel_farm();}
+        if self.input.emergency_pressed(){self.cancel_farm();self.spell_calibrating=false;self.spell_first=None;}
+        let down=crate::input::test_key();
+        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){let [w,t]=image.size;let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);if right>x+120&&bottom>y+20&&right<=w&&bottom<=t {self.spell_icons=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();}else{self.farm_notice="Rectangle invalide : F9 en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : F9".into();}}}}
+        self.spell_key_down=down;
         if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
         if self.farm_manual && selected && !inactive{
             if self.farm_manual_at.map_or(true,|t|t.elapsed()>Duration::from_millis(200)){
@@ -233,7 +241,7 @@ impl Session {
                 if let Some(h)=self.target{match vision::capture(Some(h)){Ok(image)=>{self.farm_manual_boxes=if self.monster_test{crate::farming::monster_boxes(&image)}else{crate::farming::manual_boxes(&image)};if self.monster_test{self.monster_count=Some(self.farm_manual_boxes.len());}self.farm_notice=format!("{} candidats | {}x{}",self.farm_manual_boxes.len(),image.size[0],image.size[1]);if self.monster_click&&self.monster_test{self.monster_click=false;if let Some(g)=self.farm_manual_boxes.first(){self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2){Ok(_)=>"Clic transmis : vérifiez le combat".into(),Err(e)=>e};self.monster_test=false;self.farm_manual=false;self.farm_manual_boxes.clear();}else{self.farm_notice="Aucun monstre candidat : clic annulé".into();}}},Err(e)=>{self.farm_manual_boxes.clear();self.farm_notice=format!("Capture : {e}");}}}
             }
         }else{self.farm_manual_boxes.clear();if inactive||!selected{self.farm_manual_at=None;}}
-        if selected&&!inactive&&!self.farm_manual&&!self.farm_requested&&!self.ocr_busy()&&!self.panel_test {
+        if selected&&!inactive&&!self.spell_calibrating&&!self.farm_manual&&!self.farm_requested&&!self.ocr_busy()&&!self.panel_test {
             if self.farm_manual_at.map_or(true,|t|t.elapsed()>Duration::from_millis(500)){
                 self.farm_manual_at=Some(Instant::now());
                 if let Some(h)=self.target{
@@ -328,6 +336,7 @@ impl Session {
         let stats=format!("{stats}|{}|{}",self.monster_count.map_or("?".into(),|n|n.to_string()),if self.engage_armed{1}else{0});
         let stats=format!("{stats}|{}",self.invocation_mask);
         let stats=(0..24).fold(stats,|mut s,i|{s.push('|');s.push_str(&shortcuts.spell_key(i).replace('|',"¦"));s});
+        let stats=format!("{stats}|{}|{}",if self.spell_calibrating{1}else{0},self.spell_icons.join("|"));
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),if self.farm_manual||self.combat_pending||self.placement_frames>0{None}else{self.input.keyboard_panel().or(if inactive {Some(3)}else{None})},if self.panel_test && self.running() && !inactive {self.panel}else{None},Some(&stats),self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 }
