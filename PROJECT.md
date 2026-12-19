@@ -178,3 +178,6 @@ Analyse des trous fermés et proportions du glyphe PGM pour 0/8, uniquement en l
 
 ## Etat v0.8.11
 Diagnostic visuel indépendant de l'envoi C ; test complet via actualisation partagée, boutons désactivés pendant lecture. Compilation Windows à confirmer.
+
+## Etat v0.9.0
+Détecteur expérimental de bandeaux, classement XP brute puis niveau. Pas de clic ni validation de combat ; calibration Windows requise.
