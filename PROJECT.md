@@ -44,3 +44,6 @@ Masquage du bandeau au survol, neutralise par maintien de Ctrl. Indication sous 
 
 ## Etat v0.5.0
 Diagnostic manuel par session dans src/input/mod.rs. Pas de souris indépendante native, pas de répétition automatique. Compilation et tests Windows à confirmer.
+
+## Etat v0.5.1
+Notification de test sur overlay, diagnostic Win32 amélioré. Compilation Windows non vérifiée.
