@@ -228,7 +228,6 @@ pub struct Session {
     farm_manual_boxes:Vec<crate::farming::Group>,
     farm_manual_at:Option<Instant>,
     farm_requested:bool,
-    farm_keyboard_prompted:bool,
     farm_job:Option<std::sync::mpsc::Receiver<Result<Vec<crate::farming::Group>,String>>>,
     farm_since:Option<Instant>,
     farm_groups:Vec<crate::farming::Group>,
@@ -262,7 +261,7 @@ pub struct Session {
 impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(),
-        manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,spell_in_combat:false,invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,spell_in_combat:false,invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn paused(&self)->bool { self.manual_paused || self.focus_paused }
@@ -279,7 +278,7 @@ impl Session {
             self.stop();
             self.target=target;
             self.outline.hide();
-            self.input.reset_target(target.is_some());
+            self.input.reset_target();
             self.character=Character::default();
             self.ocr_status.clear();
             self.panel_message.clear();
@@ -300,7 +299,7 @@ impl Session {
     pub fn farm_results(&self)->&[crate::farming::Group]{&self.farm_groups}
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Commande reçue : activez le jeu".into();if !self.running()&&!self.focus_paused{self.start();}}
-    fn cancel_farm(&mut self){self.ready_attempts=0;self.ready_retry_at=None;self.engage_at=None;self.turn_visual_frames=0;self.turn_visual_active=false;self.invocation_pending=None;self.invocation_attempted=0;self.invocation_wait=None;self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.map_loading=false;self.map_stable=0;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;self.victory_frames=0;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.placement_frames=0;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;self.input.release_groups();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_keyboard_prompted=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
+    fn cancel_farm(&mut self){self.ready_attempts=0;self.ready_retry_at=None;self.engage_at=None;self.turn_visual_frames=0;self.turn_visual_active=false;self.invocation_pending=None;self.invocation_attempted=0;self.invocation_wait=None;self.escape_at=None;self.combat_black_seen=false;self.return_frames=0;self.map_loading=false;self.map_stable=0;self.ready_at=None;self.victory_ocr=None;self.victory_probe=None;self.victory_frames=0;self.result_seen=false;self.escape_sent=false;self.result_clear=0;self.engage_armed=false;self.combat_pending=false;self.ready_sent=false;self.placement_frames=0;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;self.input.release_groups();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
     fn cancel_panel(&mut self){
         if self.ocr_busy(){self.ocr_status="Lecture annulée".into();}
         self.ocr_job=None;self.ocr_requested=false;self.panel_test=false;self.panel_open_pending=false;self.panel=None;
@@ -518,9 +517,7 @@ impl Session {
             if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
                 if self.farm_since.take().is_some(){self.input.release_groups();}self.farm_job=None;
                 self.farm_notice=if !selected||inactive {"Analyse : pause, jeu inactif"}else if !ready {"Analyse : pause, validez le clavier"}else if self.ocr_busy() {"Analyse : attente OCR personnage"}else{"Analyse : session en pause"}.into();
-                if selected&&!ready&&self.input.keyboard_panel().is_none() {self.input.open_keyboard_prompt();self.farm_keyboard_prompted=true;}
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
-                self.farm_keyboard_prompted=false;
                 if let Some(h)=self.target {match self.input.show_groups(h){
                     Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z maintenu : capture dans 350 ms".into();},
                     Err(e)=>{self.farm_requested=false;self.farm_notice=e;}

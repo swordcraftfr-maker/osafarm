@@ -25,11 +25,13 @@ impl Default for Diagnostic {
     fn default()->Self { Self {keyboard_prompt:false,keyboard_confirm:None,keyboard_valid:None,groups_held:None,uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
-    pub fn reset_target(&mut self, bound:bool) {
+    pub fn reset_target(&mut self) {
         // Preserve an already-running UIA job so it still blocks another invocation.
+        // The keyboard prompt is never opened on its own: it covers the game and
+        // broke the in-game tests. Validate it from the Entrées page when needed.
         self.cancel();
         self.keyboard_valid=None;self.notice=None;self.x=0;self.y=0;
-        self.keyboard_prompt=bound;
+        self.keyboard_prompt=false;
     }
     pub fn cancel(&mut self) { self.keyboard_prompt=false; let waiting=self.keyboard_confirm.take().is_some(); self.armed=false; if waiting | self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
     pub fn keyboard_ready(&self,h:isize)->bool {self.keyboard_valid.is_some_and(|(root,w)|root==h&&keyboard_recipient_valid(h,w))}

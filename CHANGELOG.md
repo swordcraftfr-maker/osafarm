@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Validation du clavier : plus d'ouverture automatique (à la sélection d'une fenêtre ou au lancement d'une analyse) ; le panneau recouvrait le jeu et cassait les essais. Elle reste disponible dans Souris et entrées.
 - Bouton d'action : la bande de hauteur passe à 2–9 % du client (mesure en jeu : 44 px sur 1400, soit 3,1 %) ; à 4–8 % le bouton n'était jamais reconnu sur une grande fenêtre, donc ni PRÊT ni invocation.
 - Combat : bouton « FIN DE TOUR » prioritaire sur le placement et la sortie de combat. Invocation au centre d'un losange bleu confirmé par la grille et par le sol avant sélection ; aucun clic sur une case douteuse.
 - Combat : le bouton d’action vert bloque tout réengagement et clic de monstre et permet les invocations même sans libellé lisible. Sans le gabarit « FIN DE TOUR », il est traité comme « PRÊT » ; l’OCR ne sert qu’au diagnostic.
