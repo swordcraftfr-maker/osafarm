@@ -266,3 +266,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.3
 - Maintien du switch ON après engagement et pendant le placement.
+
+## 0.11.4
+- Déplacement de la validation clavier avant engagement et suppression du dialogue pendant le combat.
