@@ -112,3 +112,5 @@ Lancer.cmd et Update-Test.cmd provisionnent automatiquement Tesseract 5.5.0 et l
 Remplace le provisionnement v0.8.4 par une recherche locale puis installation winget de Tesseract 5.5.0.20241111 si nécessaire. Vérification version et langue eng, chemin enregistré sans PATH. Le modèle fourni par le paquet est utilisé ; son empreinte individuelle n'est plus verrouillée. Disponibilité du paquet et installation Windows à confirmer.
 
 Version 0.8.6 : pictogrammes élémentaires originaux antialiasés, démarrage possible sans OCR et recherche supplémentaire via PATH. Validation Windows requise.
+
+Version 0.8.7 : pictogrammes terre (montagne), air (vent) et sagesse (cerveau). Validation Windows requise.
