@@ -130,7 +130,7 @@ impl Worker {
             while !flag.load(Ordering::Relaxed) {
                 let start = Instant::now();
                 if detect && refresh_checked.elapsed()>=Duration::from_secs(1){hz=vision::refresh_hz(target);refresh_checked=Instant::now();}
-                let result = if crate::input::game_active(target) {vision::capture(Some(target))} else {Err("Jeu inactif : capture suspendue".into())};
+                 let result = vision::capture(Some(target));
                 let latency = start.elapsed().as_secs_f64()*1000.0;
                 let mut panel=None;let mut job=None;
                 let status = match result {
@@ -188,7 +188,53 @@ pub struct Character {
     pub ap: Option<u32>,
     pub mp: Option<u32>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum BlockReason {
+    Paused, GameMissing, CapturePending, CaptureFailed(String), Diagnostic,
+    MapLoading, NotArmed, NotInCombat, UnstablePlacement, InactiveTurn, SendRefused(String),
+}
+
+impl BlockReason {
+    fn message(&self) -> String {
+        match self {
+            Self::Paused => "Session en pause",
+            Self::GameMissing => "Jeu absent : sélectionnez une fenêtre",
+            Self::CapturePending => "En attente de la première capture",
+            Self::CaptureFailed(error) => return format!("Capture en échec : {error}"),
+            Self::Diagnostic => "Diagnostic ou calibration en cours",
+            Self::MapLoading => "Carte en chargement ou non stabilisée",
+            Self::NotArmed => "Engagement non armé",
+            Self::NotInCombat => "Pas en combat",
+            Self::UnstablePlacement => "Placement non stable",
+            Self::InactiveTurn => "En attente d’un tour actif",
+            Self::SendRefused(error) => return format!("Envoi refusé : {error}"),
+        }.into()
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+enum DecisionCommand { #[default] None, ToggleEngagement, ConfirmEnd }
+
+enum CombatInput<'a> { Key(&'a str), Click(i32,i32) }
+
+fn send_combat_input(input:&crate::input::Diagnostic,h:isize,action:CombatInput<'_>) -> Result<(),String> {
+    match action {
+        CombatInput::Key(key)=>input.spell_shortcut(h,key),
+        CombatInput::Click(x,y)=>crate::input::click_monster(h,x,y).map(|_|()),
+    }
+}
+
+fn reason_changed(previous:&mut Option<Option<BlockReason>>, next:Option<BlockReason>) -> bool {
+    if previous.as_ref()==Some(&next) {return false;}
+    *previous=Some(next);
+    true
+}
+
 pub struct Session {
+    decision_capture:Option<Result<(),String>>,
+    send_error:Option<String>,
+    block_seen:Option<Option<BlockReason>>,
     pub monster_test:bool,
     pub monster_count:Option<usize>,
     engage_armed:bool,
@@ -228,7 +274,6 @@ pub struct Session {
     farm_groups:Vec<crate::farming::Group>,
     farm_observed:Option<Instant>,
     farm_notice:String,
-    engage_refused_at:Option<Instant>,
     panel:Option<vision::PanelRect>,
     pub panel_test:bool,
     pub ocr_status:String,
@@ -238,7 +283,7 @@ pub struct Session {
     panel_open_pending:bool,
      pub panel_message:String,
     manual_paused: bool,
-     focus_paused: bool,
+    selection_paused: bool,
     elapsed: Duration,
     started: Option<Instant>,
     pub input: crate::input::Diagnostic,
@@ -256,15 +301,16 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { action_ocr:ActionOcr::default(), end_turn_sent:false, engage_refused_at:None,
-        manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { action_ocr:ActionOcr::default(), end_turn_sent:false,
+        decision_capture:None,send_error:None,block_seen:None,
+        manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
-    pub fn paused(&self)->bool { self.manual_paused || self.focus_paused }
-    pub fn can_pause(&self)->bool {self.running()||self.focus_paused||self.ocr_requested||self.panel_test}
+    pub fn paused(&self)->bool { self.manual_paused || self.selection_paused }
+    pub fn can_pause(&self)->bool {self.running()||self.selection_paused||self.ocr_requested||self.panel_test}
     pub fn state_label(&self)->&'static str {
         if self.running() { "Observation" }
-        else if self.focus_paused { "Pause automatique" }
+        else if self.selection_paused { "Pause automatique" }
         else if self.manual_paused { "En pause" }
         else if self.target.is_some() { "À l’arrêt" }
         else { "Fenêtre à sélectionner" }
@@ -282,7 +328,6 @@ impl Session {
             self.spell_icons.clear();
             self.in_combat=false;
             self.result_seen=false;
-            self.engage_refused_at=None;
             self.reset_combat_actions();
             self.invocation_mask=0;
             self.monster_count=None;
@@ -290,22 +335,22 @@ impl Session {
         }
     }
     pub fn start(&mut self) {
-        if let Some(h)=self.target { if !self.running() { self.manual_paused=false; self.focus_paused=false; self.worker=Some(Worker::start(h,self.panel_test||self.ocr_requested)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
+        if let Some(h)=self.target { if !self.running() { self.manual_paused=false; self.selection_paused=false; self.worker=Some(Worker::start(h,self.panel_test||self.ocr_requested)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
     pub fn toggle_monsters(&mut self){let enable=!self.monster_test;self.cancel_farm();self.monster_test=enable;self.farm_manual=enable;self.farm_notice=if enable{"Recherche des monstres"}else{"Test arrêté"}.into();}
-    pub fn request_monster_click(&mut self){if self.monster_test{self.monster_click=true;self.farm_notice="Clic unique armé : activez le jeu".into();}}
+    pub fn request_monster_click(&mut self){if self.monster_test{self.monster_click=true;self.farm_notice="Clic unique armé".into();}}
     pub fn toggle_farm_manual(&mut self){let enable=!self.farm_manual;self.cancel_farm();self.farm_manual=enable;self.farm_notice=if enable{"Maintenez Z manuellement"}else{"Test manuel arrêté"}.into();}
     pub fn farm_results(&self)->&[crate::farming::Group]{&self.farm_groups}
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
-    pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Commande reçue : activez le jeu".into();if !self.running()&&!self.focus_paused{self.start();}}
+    pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Analyse demandée".into();if !self.running()&&!self.selection_paused{self.start();}}
     fn cancel_farm(&mut self){self.engage_at=None;self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;self.input.release_groups();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
     fn cancel_panel(&mut self){
         if self.ocr_busy(){self.ocr_status="Lecture annulée".into();}
         self.ocr_job=None;self.ocr_requested=false;self.panel_test=false;self.panel_open_pending=false;self.panel=None;
     }
-    pub fn pause(&mut self) { self.cancel_farm(); self.cancel_panel(); self.focus_paused=false; self.manual_paused=true; self.spell_calibrating=false; self.spell_first=None; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.latency=None; self.status="En pause".into(); }
+    pub fn pause(&mut self) { self.cancel_farm(); self.cancel_panel(); self.selection_paused=false; self.manual_paused=true; self.decision_capture=None; self.send_error=None; self.spell_calibrating=false; self.spell_first=None; self.input.cancel(); if let Some(start)=self.started.take() {self.elapsed+=start.elapsed();} self.worker=None; self.fps=0.0; self.latency=None; self.status="En pause".into(); }
     pub fn stop(&mut self) { self.pause(); self.manual_paused=false; self.started=None; self.elapsed=Duration::ZERO; self.changed=None; self.status="Arrêté".into(); }
-    pub fn refresh_character(&mut self){if self.target.is_none()||self.ocr_busy(){return;}self.manual_paused=false;self.ocr_requested=true;self.ocr_since=Instant::now();self.ocr_status="Activez le jeu ; ouverture C".into();self.panel_open_pending=self.panel.is_none();if let Some(h)=self.target{if self.running(){self.worker=None;self.worker=Some(Worker::start(h,true));}}}
+    pub fn refresh_character(&mut self){if self.target.is_none()||self.ocr_busy(){return;}self.manual_paused=false;self.ocr_requested=true;self.ocr_since=Instant::now();self.ocr_status="Ouverture du panneau avec C".into();self.panel_open_pending=self.panel.is_none();if let Some(h)=self.target{if self.running(){self.worker=None;self.worker=Some(Worker::start(h,true));}}}
     pub fn ocr_busy(&self)->bool { self.ocr_requested || self.ocr_job.is_some() }
     pub fn panel_geometry(&self)->Option<vision::PanelRect>{self.panel}
     pub fn toggle_panel_test(&mut self){
@@ -333,36 +378,37 @@ impl Session {
         if self.target.is_some_and(|h|!crate::input::window_exists(h)){self.bind(None);}
         self.input.tick(self.target,selected);
 
-        let mut engagement_command=false;
-        let mut end_command=false;
+        let mut command_for_decision=DecisionCommand::None;
         if let Some(command)=self.outline.command() {
             if selected && self.target.is_some() { match command {
                 overlay::Command::CalibrateSpells=>{self.cancel_farm();self.input.cancel();self.spell_key_down=true;self.spell_calibrating=!self.spell_calibrating;self.spell_first=None;self.farm_notice=if self.spell_calibrating{"Coin haut gauche : Ctrl + clic"}else{"Calibration annulée"}.into();},
                 overlay::Command::InvocationSlot(i)=>{if i<24&&!shortcuts.spell_key(i).trim().is_empty(){self.invocation_mask^=1u32<<i;self.log_event(&format!("INVOCATION CONFIG mask={}",self.invocation_mask));}},
-                overlay::Command::CombatAuto=>engagement_command=true,
-                overlay::Command::ConfirmEnd=>end_command=true,
+                overlay::Command::CombatAuto=>command_for_decision=DecisionCommand::ToggleEngagement,
+                overlay::Command::ConfirmEnd=>command_for_decision=DecisionCommand::ConfirmEnd,
                 overlay::Command::Start=>self.start(),
                 overlay::Command::KeyboardYes=>self.input.keyboard_action(self.target,true),
                 overlay::Command::KeyboardNo=>self.input.keyboard_action(self.target,false),
                  overlay::Command::Pause=>if self.can_pause() {self.pause();},
             }}
         }
-        let inactive=selected && self.target.is_some_and(|h|!crate::input::game_active(h));
+        let foreground=self.target.is_some_and(crate::input::game_active);
         if !selected {self.monster_click=false;self.spell_first=None;}
-        if inactive || !selected { self.victory_ocr=None;self.missing_combat_frames=0; }
-        if (inactive || !selected) && self.running() {
+        if !selected { self.victory_ocr=None;self.missing_combat_frames=0; }
+        if !selected && self.running() {
             if let Some(start)=self.started.take(){self.elapsed+=start.elapsed();}
             self.worker=None;
             self.fps=0.0;
             self.latency=None;
-            self.focus_paused=true; self.panel=None;
+            self.selection_paused=true; self.panel=None;
+            self.decision_capture=None;
+            self.placement_frames=0;
             self.status="En pause".into();
-        } else if self.focus_paused && selected && !inactive {
-            self.focus_paused=false;
+        } else if self.selection_paused && selected {
             self.start();
         }
-        if self.input.emergency_pressed(){self.cancel_farm();self.cancel_panel();self.spell_calibrating=false;self.spell_first=None;}
-        if selected && !inactive && !self.manual_paused && (self.panel_test||self.ocr_requested) {
+        let emergency=self.input.emergency_pressed();
+        if emergency{self.cancel_farm();self.cancel_panel();self.send_error=None;self.spell_calibrating=false;self.spell_first=None;}
+        if selected && !self.manual_paused && (self.panel_test||self.ocr_requested) {
             if let Some(h)=self.target {
                 if self.panel_open_pending {
                     self.panel_open_pending=false;self.ocr_since=Instant::now();
@@ -371,40 +417,18 @@ impl Session {
                 if !self.running(){self.start();}
             }
         }
-        if inactive || !selected || !self.running() || self.input.emergency_pressed() {
+        if !selected || !self.running() || emergency {
             self.turn_visual_frames = 0;
             self.turn_visual_active = false;
             self.invocation_pending=None;
         }
         let down=crate::input::calibration_click();
-        if selected&&!inactive&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){if valid_spell_rect(image.size,a,p) {let w=image.size[0];let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
+        if selected&&foreground&&self.spell_calibrating&&down&&!self.spell_key_down {if let Some(h)=self.target {if let Some(p)=crate::input::cursor_target(h){self.log_event(&format!("SPELL CALIBRATION point={p:?}"));if let Some(a)=self.spell_first {if let Ok(image)=vision::capture(Some(h)){if valid_spell_rect(image.size,a,p) {let w=image.size[0];let (x,y)=(a.0 as usize,a.1 as usize);let (right,bottom)=(p.0 as usize,p.1 as usize);let rect=Some((x,y,right,bottom));let icons:Vec<String>=(0..24).map(|i|{let mut out=String::new();for yy in 0..21 {for xx in 0..21 {let sx=x+((i%12)*21+xx)*(right-x)/(12*21);let sy=y+((i/12)*21+yy)*(bottom-y)/(2*21);let c=image.pixels[sy*w+sx];out.push_str(&format!("{:02x}{:02x}{:02x}",c.r(),c.g(),c.b()));}}out}).collect();self.spell_rect=rect;self.spell_icons=icons;self.spell_calibrating=false;self.spell_first=None;self.farm_notice="Barre calibrée".into();self.log_event("SPELL CALIBRATION OK");}else{self.farm_notice="Rectangle invalide : Ctrl + clic en bas à droite".into();}}}else{self.spell_first=Some(p);self.farm_notice="Coin bas droit : Ctrl + clic".into();}}}}
         self.spell_key_down=down;
-        if inactive||!selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
-        if inactive||!selected{self.farm_manual_at=None;self.farm_manual_boxes.clear();}
-        let diagnostics=self.spell_calibrating||self.farm_requested||self.ocr_busy()||self.panel_test;
-        let period=Duration::from_millis(if self.farm_manual {200} else {500});
-        let mut engagement_notice=None;
-        if selected && !self.input.emergency_pressed() && (engagement_command || end_command ||
-            (!inactive && (self.farm_manual || self.running() && !diagnostics)
-                && self.farm_manual_at.map_or(true,|t|t.elapsed()>period))) {
-            if let Some(h)=self.target {
-                self.farm_manual_at=Some(Instant::now());
-                let mut command_verified=false;
-                match vision::capture(Some(h)) {
-                    Ok(image)=>command_verified=self.farm_frame(h,&image,shortcuts,!inactive&&(!diagnostics||self.farm_manual)&&!engagement_command&&!end_command),
-                    Err(e)=>{self.farm_frame_unavailable();self.farm_notice=format!("Capture : {e}");}
-                }
-                if engagement_command {
-                    if self.in_combat || command_verified || self.engage_armed {self.toggle_engagement();}
-                    else {self.farm_notice="Combat non vérifiable : armement ignoré".into();}
-                    engagement_notice=Some(self.farm_notice.clone());
-                } else if end_command {
-                    self.farm_notice=if self.in_combat {"Fin non confirmée : combat toujours détecté"}else{"Fin de combat confirmée"}.into();
-                    engagement_notice=Some(self.farm_notice.clone());
-                }
-            }
-        }
-        if engagement_notice.is_none() && self.engage_armed&&!self.in_combat{if inactive{self.farm_notice="Attente : jeu inactif".into();}else if !self.running(){self.farm_notice="Attente : session en pause".into();}else if self.farm_manual||self.farm_requested||self.ocr_busy()||self.panel_test{self.farm_notice="Attente : diagnostic actif".into();}}
+        if !selected||self.farm_observed.is_some_and(|t|t.elapsed()>Duration::from_secs(8)){self.farm_observed=None;}
+        if !selected{self.farm_manual_at=None;self.farm_manual_boxes.clear();}
+        let engagement_notice=self.decision_tick(selected,emergency,command_for_decision,shortcuts,
+            |h|vision::capture(Some(h)),send_combat_input);
         let ready=self.target.is_some_and(|h|self.input.keyboard_ready(h));
         if self.farm_requested && self.in_combat {
             self.input.release_groups();
@@ -413,9 +437,9 @@ impl Session {
             self.farm_requested=false;
         }
         if self.farm_requested {
-            if !selected||inactive||!ready||!self.running()||self.ocr_busy(){
+            if !selected||!ready||!self.running()||self.ocr_busy(){
                 if self.farm_since.take().is_some(){self.input.release_groups();}self.farm_job=None;
-                self.farm_notice=if !selected||inactive {"Analyse : pause, jeu inactif"}else if !ready {"Analyse : pause, validez le clavier"}else if self.ocr_busy() {"Analyse : attente OCR personnage"}else{"Analyse : session en pause"}.into();
+                self.farm_notice=if !selected {"Analyse : session non sélectionnée"}else if !ready {"Analyse : pause, validez le clavier"}else if self.ocr_busy() {"Analyse : attente OCR personnage"}else{"Analyse : session en pause"}.into();
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
                 if let Some(h)=self.target {match self.input.show_groups(h){
                     Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z maintenu : capture dans 350 ms".into();},
@@ -425,7 +449,7 @@ impl Session {
         }
         if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(350)){
             self.farm_since=None;
-            if let Some(h)=self.target{let captured=if crate::input::game_active(h){vision::capture(Some(h))}else{Err("Jeu inactif".into())};self.input.release_groups();match captured.and_then(|image|spawn_ocr(move||crate::farming::scan(&image))){Ok(rx)=>self.farm_job=Some(rx),Err(e)=>{self.farm_requested=false;self.farm_notice=e;}}}
+            if let Some(h)=self.target{let captured=vision::capture(Some(h));self.input.release_groups();match captured.and_then(|image|spawn_ocr(move||crate::farming::scan(&image))){Ok(rx)=>self.farm_job=Some(rx),Err(e)=>{self.farm_requested=false;self.farm_notice=e;}}}
         }
         if let Some(rx)=&self.farm_job{match rx.try_recv(){
             Ok(result)=>{self.farm_requested=false;self.farm_job=None;self.farm_notice=match result{Ok(groups)=>{let count=groups.iter().filter(|g|g.level>0&&g.xp>0).count();let msg=if count>0{format!("{count}/{} fiables | meilleur : {} XP",groups.len(),groups[0].xp)}else{format!("0/{} fiables : diagnostic OCR",groups.len())};self.farm_groups=groups;self.farm_observed=Some(Instant::now());msg},Err(e)=>e};},
@@ -435,25 +459,95 @@ impl Session {
         let seconds=(self.elapsed+self.started.map(|t|t.elapsed()).unwrap_or_default()).as_secs();
         if let Some(worker)=&self.worker {
             if let Ok(mut slot)=worker.latest.try_lock() {
-                if let Some(s)=slot.take() { if selected && !inactive && self.ocr_requested && self.ocr_job.is_none() && !self.panel_open_pending && self.ocr_since.elapsed()>Duration::from_millis(350){if let Some(job)=s.job{match spawn_ocr(move||crate::character_ocr::run(job)){Ok(rx)=>{self.ocr_job=Some(rx);self.ocr_status="Lecture OCR en cours".into();},Err(e)=>{self.ocr_requested=false;self.ocr_status=e;}}}} self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if !self.panel_open_pending {self.panel_message="Aucun candidat visuel détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
+                if let Some(s)=slot.take() { if selected && self.ocr_requested && self.ocr_job.is_none() && !self.panel_open_pending && self.ocr_since.elapsed()>Duration::from_millis(350){if let Some(job)=s.job{match spawn_ocr(move||crate::character_ocr::run(job)){Ok(rx)=>{self.ocr_job=Some(rx);self.ocr_status="Lecture OCR en cours".into();},Err(e)=>{self.ocr_requested=false;self.ocr_status=e;}}}} self.panel=s.panel;if self.panel_test {if let Some((x,y,w,h))=s.panel {self.panel_message=format!("Panneau détecté : {x},{y} | {w} × {h}");}else if !self.panel_open_pending {self.panel_message="Aucun candidat visuel détecté".into();}} self.latency=Some(s.latency); self.fps=s.fps; self.status=s.status; self.changed=s.changed; }
             }
         }
-        if let Some(rx)=&self.ocr_job {match rx.try_recv(){Ok(result)=>{self.ocr_job=None;self.ocr_requested=false;match result{Ok(r)=>{if let Some(name)=r.name{self.character.name=name;}self.character.stats=r.stats;self.ocr_status=if self.character.stats.iter().all(Option::is_some){"Caractéristiques lues (à vérifier)".into()}else{"Lecture partielle : déplacez le panneau puis actualisez".into()};},Err(e)=>self.ocr_status=e}},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.ocr_job=None;self.ocr_requested=false;self.ocr_status="OCR interrompu".into();},_=>{}}}else if self.ocr_requested && !inactive && selected && self.ocr_since.elapsed()>Duration::from_secs(12){self.ocr_requested=false;self.panel_open_pending=false;self.ocr_status="Panneau non détecté : ouvrez C et réessayez".into();}
+        if let Some(rx)=&self.ocr_job {match rx.try_recv(){Ok(result)=>{self.ocr_job=None;self.ocr_requested=false;match result{Ok(r)=>{if let Some(name)=r.name{self.character.name=name;}self.character.stats=r.stats;self.ocr_status=if self.character.stats.iter().all(Option::is_some){"Caractéristiques lues (à vérifier)".into()}else{"Lecture partielle : déplacez le panneau puis actualisez".into()};},Err(e)=>self.ocr_status=e}},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.ocr_job=None;self.ocr_requested=false;self.ocr_status="OCR interrompu".into();},_=>{}}}else if self.ocr_requested && selected && self.ocr_since.elapsed()>Duration::from_secs(12){self.ocr_requested=false;self.panel_open_pending=false;self.ocr_status="Panneau non détecté : ouvrez C et réessayez".into();}
         if let Some(notice)=engagement_notice {self.farm_notice=notice;}
-        let snapshot=format!("loading={} stable={} selected={} focus={} running={} engagement={} in_combat={} keyboard={} placement={} result_seen={} ready_sent={} monsters={:?} manual={} analysis={} ocr={} panel_test={} status={:?}",self.map_loading,self.map_stable,selected,!inactive,self.running(),self.engage_armed,self.in_combat,ready,self.placement_frames>0,self.result_seen,self.ready_sent,self.monster_count,self.farm_manual,self.farm_requested,self.ocr_busy(),self.panel_test,self.farm_notice);
+        let snapshot=format!("loading={} stable={} selected={} focus={} running={} engagement={} in_combat={} keyboard={} placement={} result_seen={} ready_sent={} monsters={:?} manual={} analysis={} ocr={} panel_test={}",self.map_loading,self.map_stable,selected,foreground,self.running(),self.engage_armed,self.in_combat,ready,self.placement_frames>0,self.result_seen,self.ready_sent,self.monster_count,self.farm_manual,self.farm_requested,self.ocr_busy(),self.panel_test);
         if snapshot!=self.log_last||self.log_at.map_or(true,|t|t.elapsed()>=Duration::from_secs(10)){
             self.log_event(&snapshot);self.log_last=snapshot;self.log_at=Some(Instant::now());
         }
-        let notice=if self.engage_refused_at.is_some_and(|at|at.elapsed()<Duration::from_secs(3)){"Combat en cours : armement de l’engagement ignoré"}else if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice};
-        let hud=overlay::Hud{notice,monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.in_combat,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
-        let panel = self.outline_panel(inactive);
-        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),panel,if self.panel_test && self.running() && !inactive {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
+        let reason=self.block_reason();
+        let reason_text=reason.as_ref().map(BlockReason::message);
+        if reason_changed(&mut self.block_seen,reason) {
+            self.log_event(&format!("AUTOMATION : {}",reason_text.as_deref().unwrap_or("aucun blocage")));
+        }
+        let notice=if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice};
+        let hud=overlay::Hud{notice,block_reason:if self.spell_calibrating {None}else{reason_text.as_deref()},monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.in_combat,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
+        self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),self.input.marker(),self.input.keyboard_panel(),if self.panel_test && self.running() {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 
-    fn outline_panel(&self, inactive: bool) -> Option<u8> {
-        self.input.keyboard_panel().or_else(|| {
-            (!self.farm_manual && !self.in_combat && self.focus_paused && inactive).then_some(3)
-        })
+    fn diagnostic_active(&self) -> bool {
+        self.spell_calibrating || self.farm_requested || self.ocr_busy() || self.panel_test
+    }
+
+    fn block_reason(&self) -> Option<BlockReason> {
+        use BlockReason::*;
+        Some(if self.paused() { Paused }
+        else if self.target.is_none() { GameMissing }
+        else if let Some(Err(error)) = &self.decision_capture { CaptureFailed(error.clone()) }
+        else if !self.running() && !self.farm_manual { Paused }
+        else if let Some(error) = &self.send_error { SendRefused(error.clone()) }
+        else if self.diagnostic_active() || self.farm_manual { Diagnostic }
+        else if self.decision_capture.is_none() { CapturePending }
+        else if self.map_loading { MapLoading }
+        else if !self.engage_armed { NotArmed }
+        else if !self.in_combat { NotInCombat }
+        else if self.placement_frames == 1 { UnstablePlacement }
+        else if self.placement_frames == 0 && self.turn_visual_frames < 2 { InactiveTurn }
+        else { return None; })
+    }
+
+    pub fn automation_status(&self) -> Option<String> {
+        self.block_reason().map(|reason|reason.message())
+    }
+
+    // `selected` is the OsaFarm session tab, not the foreground HWND.
+    fn decision_tick(&mut self, selected: bool, emergency: bool, command: DecisionCommand,
+                     shortcuts: &crate::shortcuts::Profile,
+                     capture: impl FnOnce(isize) -> Result<eframe::egui::ColorImage,String>,
+                     send: impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>) -> Result<(),String>) -> Option<String> {
+        let h=self.target.filter(|_|selected && !emergency)?;
+        let commanded=!matches!(command,DecisionCommand::None);
+        let diagnostics=self.diagnostic_active();
+        let period=Duration::from_millis(if self.farm_manual {200} else {500});
+        if !commanded && (!(self.farm_manual || self.running() && !diagnostics)
+            || self.farm_manual_at.is_some_and(|t|t.elapsed()<=period)) { return None; }
+
+        self.farm_manual_at=Some(Instant::now());
+        let mut command_verified=false;
+        match capture(h) {
+            Ok(image)=>{
+                self.decision_capture=Some(Ok(()));
+                let act=!commanded && !self.paused() && (!diagnostics || self.farm_manual);
+                command_verified=self.farm_frame(h,&image,shortcuts,act,&send);
+            }
+            Err(e)=>{
+                self.farm_frame_unavailable();
+                self.decision_capture=Some(Err(e));
+            }
+        }
+        match command {
+            DecisionCommand::None=>None,
+            DecisionCommand::ToggleEngagement=>{
+                if self.engage_armed || (matches!(self.decision_capture,Some(Ok(()))) && (self.in_combat || command_verified)) {
+                    self.toggle_engagement();
+                } else {self.farm_notice="Combat non vérifiable : armement ignoré".into();}
+                Some(self.farm_notice.clone())
+            }
+            DecisionCommand::ConfirmEnd=>{
+                self.farm_notice=if !matches!(self.decision_capture,Some(Ok(()))) {"Fin non vérifiable"}
+                    else if self.in_combat {"Fin non confirmée : combat toujours détecté"}
+                    else {"Fin de combat confirmée"}.into();
+                Some(self.farm_notice.clone())
+            }
+        }
+    }
+
+    fn record_send<T>(&mut self, result: Result<T,String>) -> Result<T,String> {
+        self.send_error=result.as_ref().err().cloned();
+        result
     }
     fn reset_combat_actions(&mut self) {
         self.missing_combat_frames=0;
@@ -479,6 +573,7 @@ impl Session {
         } else {positive};
         if self.in_combat!=was_in_combat {
             self.engage_at=None;
+            self.send_error=None;
             self.reset_combat_actions();
         }
         self.in_combat
@@ -494,7 +589,8 @@ impl Session {
         self.monster_count=None;
     }
 
-    fn farm_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile, act:bool) -> bool {
+    fn farm_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile, act:bool,
+                  send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) -> bool {
         use crate::{combat_vision as cv, farming};
         let button=cv::action_button(image);
         if button.is_none() && farming::loading_frame(image) {
@@ -525,15 +621,16 @@ impl Session {
                 if let Some(event)=self.action_ocr.diagnostic(button.label_mask(image),visual) {self.log_event(event);}
                 visual
             });
-            self.combat_frame(h,image,shortcuts,label,placement_zone,act && !self.map_loading);
+            self.combat_frame(h,image,shortcuts,label,placement_zone,act && !self.map_loading,send);
         } else if was_in_combat {
             // Don't send engagement input on the frame that exited combat.
             self.log_event(if victory {"TRANSITION VICTORY"} else {"TRANSITION COMBAT_BUTTON_LOST"});
             self.result_seen=victory;
             self.farm_notice=if victory {"Victoire confirmée : fermez le résultat"}else{"Combat terminé : retour à la recherche"}.into();
             if victory && act && self.engage_armed && self.input.keyboard_ready(h) {
-                self.farm_notice=match self.input.dismiss_result(h) {
-                    Ok(())=>"Victoire confirmée : Échap transmis".into(),Err(e)=>e,
+                let result=self.input.dismiss_result(h);
+                self.farm_notice=match self.record_send(result) {
+                    Ok(())=>"Victoire confirmée : Échap transmis".into(),Err(_)=>"Victoire confirmée : fermez le résultat".into(),
                 };
             }
         } else if !grey && !result && !self.map_loading {
@@ -573,8 +670,8 @@ impl Session {
             self.farm_notice=format!("{} candidats | {}x{}",self.farm_manual_boxes.len(),image.size[0],image.size[1]);
             if self.monster_test && std::mem::take(&mut self.monster_click) {
                 if let Some(g)=self.farm_manual_boxes.first() {
-                    self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2) {
-                        Ok(_)=>"Clic transmis : vérifiez le combat".into(),Err(e)=>e,
+                    self.farm_notice=match self.record_send(crate::input::click_monster(h,g.x,g.y+g.height/2)) {
+                        Ok(_)=>"Clic transmis : vérifiez le combat".into(),Err(_)=>"Clic non transmis".into(),
                     };
                     self.monster_test=false;self.farm_manual=false;self.farm_manual_boxes.clear();
                 } else {self.farm_notice="Aucun monstre candidat : clic annulé".into();}
@@ -595,20 +692,21 @@ impl Session {
         self.monster_count=Some(candidates.len());
         if !self.input.keyboard_ready(h) {
             self.farm_notice="Validez le clavier dans Souris et entrées avant engagement".into();
-        } else if self.input.keyboard_panel().is_none() {
+        } else {
             self.farm_notice=format!("Recherche : {} candidats",candidates.len());
             if let Some(g)=candidates.first() {
                 self.log_event(&format!("ACTION CLICK x={} y={} candidates={}",g.x,g.y+g.height/2,candidates.len()));
-                self.farm_notice=match crate::input::click_monster(h,g.x,g.y+g.height/2) {
+                self.farm_notice=match self.record_send(crate::input::click_monster(h,g.x,g.y+g.height/2)) {
                     Ok(_)=>{self.engage_at=Some(Instant::now());"Clic transmis : attente placement".into()},
-                    Err(e)=>{self.engage_armed=false;e},
+                    Err(_)=>{self.engage_armed=false;"Engagement désactivé après échec".into()},
                 };
             }
         }
     }
 
     fn combat_frame(&mut self, h:isize, image:&eframe::egui::ColorImage, shortcuts:&crate::shortcuts::Profile,
-                    label:Option<ActionLabel>, placement_zone:bool, act:bool) {
+                    label:Option<ActionLabel>, placement_zone:bool, act:bool,
+                    send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
         let placement=label==Some(ActionLabel::Ready) || placement_zone;
         if !placement {self.ready_attempts=0;self.ready_retry_at=None;}
         let stable_placement=self.observe_placement(placement);
@@ -625,33 +723,37 @@ impl Session {
                 self.ready_attempts+=1;
                 self.ready_retry_at=Some(Instant::now());
                 self.log_event("ACTION F1");
-                self.farm_notice=match self.input.ready_combat(h) {
+                let result=send(&self.input,h,CombatInput::Key("F1"));
+                self.farm_notice=match self.record_send(result) {
                     Ok(())=>{self.ready_sent=true;self.ready_at=Some(Instant::now());"F1 transmis : attente du combat".into()},
-                    Err(e)=>e,
+                    Err(_)=>"F1 non transmis".into(),
                 };
             } else {self.farm_notice="Placement : F1 manuel requis, clavier non validé".into();}
             return;
         }
-        if !stable_turn || self.end_turn_sent || !self.invocation_wait.map_or(true,|at|Instant::now()>=at) {return;}
+        if (placement && !self.ready_sent) || !stable_turn || self.end_turn_sent || !self.invocation_wait.map_or(true,|at|Instant::now()>=at) {return;}
         if let Some((at,slot,before))=self.invocation_pending.take() {
             if at.elapsed()<Duration::from_millis(800) {self.invocation_pending=Some((at,slot,before));}
             else {
                 if let Some((x,y))=crate::combat_vision::summon_target(&before,image) {
-                    let result=crate::input::click_monster(h,x,y);
-                    self.log_event(&format!("INVOCATION TARGET slot={} x={} y={} result={:?}",slot+1,x,y,result));
+                    let result=send(&self.input,h,CombatInput::Click(x,y));
+                    let result=self.record_send(result);
+                    self.log_event(&format!("INVOCATION TARGET slot={} x={} y={} sent={}",slot+1,x,y,result.is_ok()));
                 } else {self.log_event(&format!("INVOCATION NO TARGET slot={}",slot+1));}
                 self.invocation_wait=Some(Instant::now()+Duration::from_millis(1500));
             }
         } else if let Some(slot)=(0..24usize).find(|i|self.invocation_mask & !self.invocation_attempted & (1u32<<*i)!=0) {
             self.invocation_attempted|=1u32<<slot;
-            match self.input.spell_shortcut(h,shortcuts.spell_key(slot)) {
+            let result=send(&self.input,h,CombatInput::Key(shortcuts.spell_key(slot)));
+            match self.record_send(result) {
                 Ok(())=>{self.invocation_pending=Some((Instant::now(),slot,image.clone()));self.log_event(&format!("INVOCATION SELECT slot={} key={}",slot+1,shortcuts.spell_key(slot)));},
-                Err(e)=>{self.invocation_wait=Some(Instant::now()+Duration::from_secs(2));self.farm_notice=e;}
+                Err(_)=>{self.invocation_wait=Some(Instant::now()+Duration::from_secs(2));self.farm_notice="Raccourci d’invocation non transmis".into();}
             }
         } else if label==Some(ActionLabel::EndTurn) && !shortcuts.end_turn_key().is_empty() && self.input.keyboard_ready(h) {
             self.end_turn_sent=true;
-            self.farm_notice=match self.input.spell_shortcut(h,shortcuts.end_turn_key()) {
-            Ok(())=>"Fin de tour transmise".into(),Err(e)=>e,
+            let result=send(&self.input,h,CombatInput::Key(shortcuts.end_turn_key()));
+            self.farm_notice=match self.record_send(result) {
+            Ok(())=>"Fin de tour transmise".into(),Err(_)=>"Fin de tour non transmise".into(),
             };
         }
     }
@@ -672,6 +774,7 @@ impl Session {
     }
     fn toggle_engagement(&mut self) {
         let arm=!self.engage_armed;
+        self.send_error=None;
         if self.in_combat {
             // Arming inside a fight is allowed: it applies to the next combat.
             // The combat state is untouched and no monster click is sent, so the
@@ -681,13 +784,12 @@ impl Session {
             self.farm_notice=if arm {"Engagement armé pour le prochain combat"}else{"Engagement désactivé"}.into();
             return;
         }
-        self.engage_refused_at=None;
         self.cancel_farm();
         self.cancel_panel();
         self.spell_calibrating=false;self.spell_first=None;
         self.invocation_pending=None;self.turn_visual_frames=0;self.turn_visual_active=false;
         self.engage_armed=arm;
-        if arm&&!self.running()&&!self.focus_paused{self.start();}
+        if arm&&!self.running()&&!self.selection_paused{self.start();}
         self.farm_notice=if arm{"Engagement armé"}else{"Engagement désactivé"}.into();
     }
 }
@@ -695,24 +797,113 @@ impl Session {
 mod tests {
     use super::*;
     #[test]
-    fn keyboard_panel_takes_priority_over_farm_combat_and_focus_pause() {
+    fn decision_sends_ready_and_invocation_without_foreground_or_keyboard_test() {
         let mut s = Session::new(1);
+        let h=123;
+        assert!(!crate::input::game_active(h));
+        s.bind(Some(h));
         s.input.reset_target(true);
-        s.focus_paused = true;
-        for manual in [false, true] {
-            for combat in [false, true] {
-                s.farm_manual = manual;
-                s.in_combat = combat;
-                assert_eq!(s.outline_panel(false), Some(0));
-                assert_eq!(s.outline_panel(true), Some(0));
-            }
+        s.start();
+        s.invocation_mask=1;
+        s.action_ocr.last_probe=Some(Instant::now());
+        let shortcuts=crate::shortcuts::Profile::default();
+        let sent=std::cell::RefCell::new(Vec::new());
+        let send=|_:&crate::input::Diagnostic,target,action:CombatInput<'_>| {
+            assert_eq!(target,h);
+            sent.borrow_mut().push(match action {
+                CombatInput::Key(key)=>key.to_owned(),
+                CombatInput::Click(x,y)=>format!("clic {x},{y}"),
+            });
+            Ok(())
+        };
+        let (before,after)=crate::combat_vision::tests::invocation_frames();
+        let tick=|s:&mut Session,command,frame| {
+            s.farm_manual_at=None;
+            s.decision_tick(true,false,command,&shortcuts,|target| {
+                assert_eq!(target,h);
+                Ok(frame)
+            },&send);
+        };
+        let ready=crate::combat_vision::tests::action_frame(false);
+        tick(&mut s,DecisionCommand::ToggleEngagement,ready.clone());
+        assert!(sent.borrow().is_empty());
+        tick(&mut s,DecisionCommand::None,ready);
+        assert_eq!(*sent.borrow(),["F1"]);
+        tick(&mut s,DecisionCommand::None,before);
+        assert_eq!(*sent.borrow(),["F1",shortcuts.spell_key(0)]);
+        assert!(s.running() && s.in_combat && s.engage_armed && s.ready_sent);
+        s.invocation_pending.as_mut().unwrap().0=Instant::now()-Duration::from_secs(1);
+        tick(&mut s,DecisionCommand::None,after);
+        assert_eq!(*sent.borrow(),["F1",shortcuts.spell_key(0),"clic 640,360"]);
+        assert_eq!(s.input.keyboard_panel(),Some(0));
+    }
+
+    #[test]
+    fn block_reason_reports_the_first_cause_and_only_changes_are_logged() {
+        use BlockReason::*;
+        let mut s=Session::new(1);
+        assert_eq!(s.block_reason(),Some(GameMissing));
+        s.pause();
+        assert_eq!(s.block_reason(),Some(Paused));
+        s.bind(Some(123));
+        s.start();
+        assert_eq!(s.block_reason(),Some(CapturePending));
+        s.decision_capture=Some(Err("Image noire".into()));
+        s.send_error=Some("F1".into());
+        assert_eq!(s.block_reason(),Some(CaptureFailed("Image noire".into())));
+        s.decision_capture=Some(Ok(()));
+        assert_eq!(s.block_reason(),Some(SendRefused("F1".into())));
+        s.record_send(Ok(())).unwrap();
+        s.panel_test=true;
+        assert_eq!(s.block_reason(),Some(Diagnostic));
+        s.panel_test=false;
+        s.map_loading=true;
+        assert_eq!(s.block_reason(),Some(MapLoading));
+        s.map_loading=false;
+        assert_eq!(s.block_reason(),Some(NotArmed));
+        s.engage_armed=true;
+        assert_eq!(s.block_reason(),Some(NotInCombat));
+        s.in_combat=true;
+        assert_eq!(s.block_reason(),Some(InactiveTurn));
+        s.placement_frames=1;
+        assert_eq!(s.block_reason(),Some(UnstablePlacement));
+        for expected in [true,false] {
+            assert_eq!(reason_changed(&mut s.block_seen,Some(UnstablePlacement)),expected);
         }
-        s.input.cancel();
-        assert_eq!(s.outline_panel(true), None);
-        s.farm_manual = false;
-        s.in_combat = false;
-        assert_eq!(s.outline_panel(true), Some(3));
-        assert_eq!(s.outline_panel(false), None);
+        s.placement_frames=2;
+        assert_eq!(s.block_reason(),None);
+        assert!(reason_changed(&mut s.block_seen,None));
+        assert!(!reason_changed(&mut s.block_seen,None));
+        assert!(reason_changed(&mut s.block_seen,Some(UnstablePlacement)));
+    }
+
+    #[test]
+    fn decision_reports_capture_and_send_failures_without_sending_blindly() {
+        use BlockReason::*;
+        let mut s=Session::new(1);
+        s.bind(Some(123));
+        let shortcuts=crate::shortcuts::Profile::default();
+        let never_send=|_:&crate::input::Diagnostic,_:isize,_:CombatInput<'_>| panic!("envoi sans capture fiable");
+        s.decision_tick(true,false,DecisionCommand::ToggleEngagement,&shortcuts,
+            |_|Err("Image noire".into()),never_send);
+        assert_eq!(s.block_reason(),Some(CaptureFailed("Image noire".into())));
+        assert!(!s.engage_armed);
+        s.decision_tick(true,true,DecisionCommand::ToggleEngagement,&shortcuts,
+            |_|panic!("F8 doit bloquer la décision"),never_send);
+        s.start();
+        s.action_ocr.last_probe=Some(Instant::now());
+        let ready=|_|Ok(crate::combat_vision::tests::action_frame(false));
+        s.decision_tick(true,false,DecisionCommand::ToggleEngagement,&shortcuts,ready,never_send);
+        // Allow valid frames to stabilize after the failed capture.
+        for _ in 0..3 {
+            s.farm_manual_at=None;
+            s.decision_tick(true,false,DecisionCommand::None,&shortcuts,ready,|_,_,action| {
+                assert!(matches!(action,CombatInput::Key("F1")));
+                Err("Windows refuse F1".into())
+            });
+        }
+        assert_eq!(s.block_reason(),Some(SendRefused("Windows refuse F1".into())));
+        assert!(!s.ready_sent);
     }
 
     #[test]
@@ -727,7 +918,7 @@ mod tests {
         let mut s=Session::new(1);
         s.pause();s.status="Capture 640 x 480".into();
         assert_eq!(s.state_label(),"En pause");
-        s.stop();s.focus_paused=true;
+        s.stop();s.selection_paused=true;
         assert_eq!(s.state_label(),"Pause automatique");
         s.stop();
         assert!(!s.paused());
@@ -791,7 +982,7 @@ mod tests {
         s.monster_count=Some(3);
         let image=crate::combat_vision::tests::action_frame(false);
         let shortcuts=crate::shortcuts::Profile::default();
-        assert!(!s.farm_frame(0,&image,&shortcuts,true));
+        assert!(!s.farm_frame(0,&image,&shortcuts,true,&send_combat_input));
         assert!(s.in_combat);
         assert!(!s.monster_click);
         assert!(s.monster_count.is_none());

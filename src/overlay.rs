@@ -6,6 +6,7 @@ pub enum State { Running, Paused, Stopped }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Hud<'a> {
     pub notice: &'a str,
+    pub block_reason: Option<&'a str>,
     pub monster_count: Option<usize>,
     pub engagement: bool,
     pub combat_pending: bool,
@@ -114,7 +115,7 @@ mod platform {
             let heading:Vec<u16>=format!("FARMING | {count} monstres").encode_utf16().collect();
             TextOutW(dc,12,10,heading.as_ptr(),heading.len() as i32);
             SetTextColor(dc,0x00eeeeee);
-            let msg:Vec<u16>=hud.map_or("En attente",|h|h.notice).encode_utf16().collect();
+            let msg:Vec<u16>=hud.map_or("En attente",|h|h.block_reason.unwrap_or(h.notice)).encode_utf16().collect();
             let mut rect=RECT{left:12,top:34,right:300,bottom:78};
             DrawTextW(dc,msg.as_ptr(),msg.len() as i32,&mut rect,DT_WORDBREAK|DT_END_ELLIPSIS);
             GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
@@ -182,13 +183,10 @@ mod platform {
                 if !previous.is_null(){SelectObject(dc,previous);}if !font.is_null(){DeleteObject(font);}
             };
             if i==8 {
-                draw(if phase==3 {"OSAFARM  /  PAUSE AUTOMATIQUE"}else{"OSAFARM  /  CONFIGURATION"},80,17,12,600,0x00aeb3a4);
-                draw(if phase==3 {"En attente du jeu"}else{"Validation du clavier"},80,35,23,600,0x00f5f2ed);
-                if phase==3 {draw("Reprise automatique au retour du focus.",80,69,15,400,0x00c5b9aa);}
-                else {
-                    draw(match phase {2=>"L'inventaire s'est-il ouvert ?",1=>"Test clavier en cours...",_=>if active {"Jeu actif : test disponible"}else{"Fenêtre inactive : activez le jeu"}},20,91,16,600,if active {0x00b0d948}else{0x005abef5});
-                    draw(match phase {2=>"Confirmez uniquement si le test a réussi.",1=>"Envoi de la touche I",_=>"Vérifiez les commandes avant de continuer."},20,116,14,400,0x00c5b9aa);
-                }
+                draw("OSAFARM  /  DIAGNOSTIC",80,17,12,600,0x00aeb3a4);
+                draw("Test clavier (facultatif)",80,35,23,600,0x00f5f2ed);
+                draw(match phase {2=>"L'inventaire s'est-il ouvert ?",1=>"Test clavier en cours...",_=>if active {"Fenêtre disponible : test possible"}else{"Fenêtre indisponible"}},20,91,16,600,if active {0x00b0d948}else{0x005abef5});
+                draw(match phase {2=>"Confirmez uniquement si le test a réussi.",1=>"Envoi de la touche I",_=>"Ce test ne bloque pas l’automatisation."},20,116,14,400,0x00c5b9aa);
             }else{
                 draw(if i==9 {if phase==2 {"Oui, valider"}else{"Tester le clavier (I)"}}else if phase==2 {"Non, réessayer"}else{"Annuler"},16,10,16,600,if i==9 && !enabled {0x009b9286}else{0x00f5f2ed});
             }
@@ -240,7 +238,7 @@ mod platform {
                 let logo_fits = w >= 320 && t >= 94;
                 let mut point=POINT{x:0,y:0};
                 let marker_ok=if let Some((x,y))=marker {point=POINT{x,y};ClientToScreen(h,&mut point)!=0} else {false};
-                let panel=keyboard.map(|p|(p,GetAncestor(GetForegroundWindow(),GA_ROOT)==h));
+                let panel=keyboard.map(|p|(p,true));
                 let ph=if matches!(keyboard,Some(3)){108}else if matches!(keyboard,Some(1)){154}else{206};
                 let cx=r.left+(w-440)/2;let cy=r.top+(t-ph)/2;
                 let mut origin=POINT{x:0,y:0};let origin_ok=ClientToScreen(h,&mut origin)!=0;let bounds_ok=bounds.is_some() && origin_ok;
@@ -259,7 +257,8 @@ mod platform {
                 }
                 let hud_hidden=!ctrl_down&&cursor_ok&&cursor.x>=r.left+12&&cursor.x<r.left+324&&cursor.y>=r.top+94&&cursor.y<r.top+338;
                 let calibrating=hud.calibrating;
-                let hud_changed=self.hud.as_ref().map_or(true,|(notice,count,engagement,mask,calibrating)|notice!=hud.notice||*count!=hud.monster_count||*engagement!=hud.engagement||*mask!=hud.invocation_mask||*calibrating!=hud.calibrating);
+                let banner_text=hud.block_reason.unwrap_or(hud.notice);
+                let hud_changed=self.hud.as_ref().map_or(true,|(notice,count,engagement,mask,calibrating)|notice!=banner_text||*count!=hud.monster_count||*engagement!=hud.engagement||*mask!=hud.invocation_mask||*calibrating!=hud.calibrating);
                 let icons_changed=self.icons.as_slice()!=hud.icons;
                 let mut changed=false;
                 let mut complete=true;
@@ -303,7 +302,7 @@ mod platform {
                     }
                 }
                 }
-                if complete { self.visual=Some((state,seconds)); self.notice=notice.map(str::to_owned);self.panel=panel;if hud_changed{self.hud=Some((hud.notice.into(),hud.monster_count,hud.engagement,hud.invocation_mask,hud.calibrating));}if icons_changed{self.icons=hud.icons.to_vec();} }
+                if complete { self.visual=Some((state,seconds)); self.notice=notice.map(str::to_owned);self.panel=panel;if hud_changed{self.hud=Some((banner_text.into(),hud.monster_count,hud.engagement,hud.invocation_mask,hud.calibrating));}if icons_changed{self.icons=hud.icons.to_vec();} }
                 if changed { let _=DwmFlush(); }
             }
         }

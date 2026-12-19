@@ -116,6 +116,7 @@ impl eframe::App for App {
             ui.add_space(10.0);
             ui.heading(egui::RichText::new(ui::PAGES[self.page]).size(25.0));
             ui.label(egui::RichText::new(format!("SESSION {:02}  /  {}",s.id,self.windows.iter().find(|(h,_)|Some(*h)==s.target).map(|(_,t)|t.as_str()).unwrap_or("Aucune fenêtre"))).color(egui::Color32::LIGHT_GRAY));
+            if let Some(reason)=s.automation_status(){ui.label(format!("Automatisation : {reason}"));}
             ui.add_space(12.0);
             if self.page==0 || self.page==2 {
                 ui.columns(3,|cols| {
@@ -163,7 +164,7 @@ impl eframe::App for App {
                 ui.separator();
                 ui.heading("OCR des groupes");
                 if ui.button(if s.farm_manual{"Arrêter le test manuel"}else{"Tester les rectangles avec Z manuel"}).clicked(){s.toggle_farm_manual();}
-                ui.label("Détection continue quand le jeu est actif. Affichez les groupes avec Z : turquoise = bandeau complet.");
+                ui.label("Détection continue sur la fenêtre sélectionnée. Affichez les groupes avec Z : turquoise = bandeau complet.");
                 if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}
                 ui.label(s.farm_status());
                 farm_xp_table(ui,s.farm_results());

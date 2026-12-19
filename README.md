@@ -6,9 +6,9 @@ Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur aut
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
 
 ## État actuel (main, après 0.12.4)
-Sessions en mémoire, capture GDI de la zone client visible du jeu actif, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. La capture d'une session se suspend à la perte de focus ou de sélection ; une pause manuelle ne reprend pas d'elle-même.
+Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
-Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux. L'engagement et les invocations sont également expérimentaux ; pas de navigation autonome, de bestiaire intégré ni de persistance. Les raccourcis de combat utilisent des entrées au premier plan : le jeu doit rester actif. Un retour positif de l'API Windows ne prouve pas une réaction du jeu.
+Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
 
 Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie demande une victoire confirmée ou quatre captures successives sans ces signaux, hors chargement et écran de résultat. En combat, aucun clic de groupe ni réarmement ; désactiver l’engagement reste possible. Deux captures stables autorisent PRÊT ou l’invocation selon l’image ; « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
 

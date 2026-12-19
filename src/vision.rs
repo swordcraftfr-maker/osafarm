@@ -2,29 +2,30 @@ use crate::capture_geometry as geo;
 use eframe::egui;
 #[cfg(windows)]
 pub fn capture(handle:Option<isize>)->Result<egui::ColorImage,String>{
- use windows_sys::Win32::{Foundation::*,Graphics::Gdi::*,UI::WindowsAndMessaging::*};
+ use windows_sys::Win32::{Foundation::*,Graphics::Gdi::*,Storage::Xps::{PrintWindow,PW_CLIENTONLY},UI::WindowsAndMessaging::*};
   let h=handle.ok_or("Selectionnez une fenetre")? as HWND;
- if !crate::input::game_active(h as isize){return Err("Jeu inactif : capture suspendue".into());}
  unsafe {
  let mut r:RECT=std::mem::zeroed();
- if IsWindow(h)==0 || IsIconic(h)!=0 || GetClientRect(h,&mut r)==0{return Err("Fenetre indisponible ou minimisee".into());}
+ if IsWindow(h)==0 || IsWindowVisible(h)==0 || IsIconic(h)!=0 || GetClientRect(h,&mut r)==0{return Err("Fenêtre indisponible ou minimisée".into());}
  let (w,t)=(r.right-r.left,r.bottom-r.top);if w<=0||t<=0||w>8192||t>8192{return Err("Dimensions invalides".into());}
- let mut origin=POINT{x:0,y:0};
- if ClientToScreen(h,&mut origin)==0{return Err("Origine client indisponible".into());}
- let dc=GetDC(std::ptr::null_mut());if dc.is_null(){return Err("GetDC a echoue".into());}
- let mem=CreateCompatibleDC(dc);if mem.is_null(){ReleaseDC(std::ptr::null_mut(),dc);return Err("CreateCompatibleDC a echoue".into());}
- let bmp=CreateCompatibleBitmap(dc,w,t);if bmp.is_null(){DeleteDC(mem);ReleaseDC(std::ptr::null_mut(),dc);return Err("Bitmap indisponible".into());}
+ let dc=GetDC(h);if dc.is_null(){return Err("GetDC a échoué".into());}
+ let mem=CreateCompatibleDC(dc);if mem.is_null(){ReleaseDC(h,dc);return Err("CreateCompatibleDC a échoué".into());}
+ let bmp=CreateCompatibleBitmap(dc,w,t);if bmp.is_null(){DeleteDC(mem);ReleaseDC(h,dc);return Err("Bitmap indisponible".into());}
  let old=SelectObject(mem,bmp);
- if old.is_null()||old as isize == -1{DeleteDC(mem);DeleteObject(bmp);ReleaseDC(std::ptr::null_mut(),dc);return Err("Sélection du bitmap GDI impossible".into());}
- let ok=BitBlt(mem,0,0,w,t,dc,origin.x,origin.y,SRCCOPY|CAPTUREBLT);
+ if old.is_null()||old as isize == -1{DeleteDC(mem);DeleteObject(bmp);ReleaseDC(h,dc);return Err("Sélection du bitmap GDI impossible".into());}
+ // Ask the window for its client pixels, never read the covering desktop.
+ // Start with black so a successful PrintWindow that paints nothing fails closed.
+ const PW_RENDERFULLCONTENT:u32=2;
+ let ok=PatBlt(mem,0,0,w,t,BLACKNESS)!=0 && PrintWindow(h,mem,PW_CLIENTONLY|PW_RENDERFULLCONTENT)!=0;
  let restored=SelectObject(mem,old);
  let mut info:BITMAPINFO=std::mem::zeroed();info.bmiHeader.biSize=std::mem::size_of::<BITMAPINFOHEADER>() as u32;info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-t;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
  let mut pixels=Vec::new();
  let len=w as usize*t as usize*4;
- let lines=if ok!=0&&!restored.is_null()&&restored as isize != -1&&pixels.try_reserve_exact(len).is_ok(){pixels.resize(len,0u8);GetDIBits(mem,bmp,0,t as u32,pixels.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS)}else{0};
- DeleteDC(mem);DeleteObject(bmp);ReleaseDC(std::ptr::null_mut(),dc);
-  if ok==0||lines!=t{return Err("Capture GDI impossible".into());}
-  if !crate::input::game_active(h as isize){return Err("Focus perdu pendant la capture".into());}
+ let lines=if ok&&!restored.is_null()&&restored as isize != -1&&pixels.try_reserve_exact(len).is_ok(){pixels.resize(len,0u8);GetDIBits(mem,bmp,0,t as u32,pixels.as_mut_ptr().cast(),&mut info,DIB_RGB_COLORS)}else{0};
+ DeleteDC(mem);DeleteObject(bmp);ReleaseDC(h,dc);
+   if !ok||lines!=t{return Err("Capture GDI de la fenêtre impossible".into());}
+   if IsWindow(h)==0 || IsWindowVisible(h)==0 || IsIconic(h)!=0 || GetClientRect(h,&mut r)==0 || (w,t)!=(r.right-r.left,r.bottom-r.top){return Err("Fenêtre modifiée pendant la capture".into());}
+   if pixels.chunks_exact(4).all(|p|p[..3].iter().all(|&v|v<5)){return Err("Image noire".into());}
   for p in pixels.chunks_exact_mut(4){p.swap(0,2);p[3]=255;}Ok(egui::ColorImage::from_rgba_unmultiplied([w as usize,t as usize],&pixels))
  }
 }

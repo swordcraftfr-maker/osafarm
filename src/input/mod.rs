@@ -80,7 +80,7 @@ impl Diagnostic {
     pub fn keyboard_action(&mut self,target:Option<isize>,yes:bool){
         if !yes {if self.keyboard_confirm.take().is_some(){self.keyboard_prompt=true;}else{self.cancel();} self.notice=None;return;}
         if let Some((h,w))=self.keyboard_confirm.take(){if target==Some(h){match close_inventory(h,w){Ok(())=>{self.keyboard_valid=Some((h,w));self.keyboard_prompt=false;self.notice=None;self.log.push("Clavier validé ; fermeture I envoyée".into());},Err(e)=>{self.log.push(e);self.keyboard_prompt=true;}}}return;}
-        if self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if game_active(h){self.start_keyboard_test(Instant::now(),h,Method::Post,false);}else{self.log.push("Activez le jeu avant le test I".into());}}}
+        if self.key_pending.is_none() && self.pending.is_none() && self.uia_job.is_none(){if let Some(h)=target {if window_usable(h){self.start_keyboard_test(Instant::now(),h,Method::Post,false);}else{self.log.push("Fenêtre indisponible pour le test I".into());}}}
     }
     pub fn notice(&self)->Option<String> {
         if self.keyboard_confirm.is_some() {return None;}
@@ -407,29 +407,7 @@ fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<
             recipient=next;
         }
         // Prefer the previously validated window class, independently of mouse coordinates.
-        fn chromium(w:HWND)->bool {
-            let mut buf=[0u16;256];
-            let n=unsafe {GetClassNameW(w,buf.as_mut_ptr(),256)}.max(0) as usize;
-            String::from_utf16_lossy(&buf[..n])=="Chrome_WidgetWin_1"
-        }
-        unsafe extern "system" fn collect(w:HWND,data:LPARAM)->BOOL {
-            let found=unsafe {&mut *(data as *mut Vec<HWND>)};
-            if chromium(w) && unsafe {IsWindowVisible(w)}!=0 {found.push(w);}
-            1
-        }
-        let mut candidates:Vec<HWND>=Vec::new();
-        EnumChildWindows(h,Some(collect),&mut candidates as *mut Vec<HWND> as LPARAM);
-        if chromium(h) {candidates.push(h);}
-        if !chromium(recipient) {
-            if candidates.len()==1 {recipient=candidates[0];}
-            else {
-                let thread=GetWindowThreadProcessId(h,std::ptr::null_mut());
-                let mut info:GUITHREADINFO=std::mem::zeroed();
-                info.cbSize=std::mem::size_of::<GUITHREADINFO>() as u32;
-                if thread!=0 && GetGUIThreadInfo(thread,&mut info)!=0 && candidates.contains(&info.hwndFocus) {recipient=info.hwndFocus;}
-                else {return Err(format!("Clavier : {} candidats Chromium ; ciblez une zone de jeu avec ²/F9 puis réessayez",candidates.len()));}
-            }
-        }
+        recipient=prefer_chromium(h,recipient,true)?;
         if IsWindow(recipient)==0 || GetAncestor(recipient,GA_ROOT)!=h {return Err("Clavier : destinataire invalide".into());}
         let mut class=[0u16;256];
         let len=GetClassNameW(recipient,class.as_mut_ptr(),256).max(0) as usize;
@@ -448,6 +426,38 @@ fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<
 }
 #[cfg(not(windows))]
 fn inventory_key(_:isize,_:Method,_:bool,_:i32,_:i32)->Result<(String,isize),String>{Err("Windows requis".into())}
+
+#[cfg(windows)]
+fn prefer_chromium(h:windows_sys::Win32::Foundation::HWND, fallback:windows_sys::Win32::Foundation::HWND,
+                   required:bool)->Result<windows_sys::Win32::Foundation::HWND,String>{
+    use windows_sys::Win32::{Foundation::*,UI::WindowsAndMessaging::*};
+    fn chromium(w:HWND)->bool {
+        let mut buf=[0u16;256];
+        let n=unsafe {GetClassNameW(w,buf.as_mut_ptr(),256)}.max(0) as usize;
+        String::from_utf16_lossy(&buf[..n])=="Chrome_WidgetWin_1"
+    }
+    unsafe extern "system" fn collect(w:HWND,data:LPARAM)->BOOL {
+        let found=unsafe {&mut *(data as *mut Vec<HWND>)};
+        if chromium(w) && unsafe {IsWindowVisible(w)}!=0 {found.push(w);}
+        1
+    }
+    if chromium(fallback) {return Ok(fallback);}
+    unsafe {
+        let mut candidates:Vec<HWND>=Vec::new();
+        EnumChildWindows(h,Some(collect),&mut candidates as *mut Vec<HWND> as LPARAM);
+        if chromium(h) {candidates.push(h);}
+        match candidates.as_slice() {
+            [] if !required=>return Ok(fallback),
+            [only]=>return Ok(*only),
+            _=>{}
+        }
+        let thread=GetWindowThreadProcessId(h,std::ptr::null_mut());
+        let mut info:GUITHREADINFO=std::mem::zeroed();
+        info.cbSize=std::mem::size_of::<GUITHREADINFO>() as u32;
+        if thread!=0 && GetGUIThreadInfo(thread,&mut info)!=0 && candidates.contains(&info.hwndFocus) {return Ok(info.hwndFocus);}
+        Err(format!("Clavier : {} candidats Chromium ; destinataire non identifié",candidates.len()))
+    }
+}
 
 fn start_uia(h:isize,name:String,invoke:bool)->std::sync::mpsc::Receiver<String>{
     let (tx,rx)=std::sync::mpsc::channel();
@@ -501,17 +511,16 @@ if ($env:OSA_INVOKE -eq '1') {
 fn run_uia(_:isize,_:&str,_:bool)->String{"Windows requis".into()}
 
 #[cfg(windows)]
-#[cfg(windows)]
-fn window_usable(h:isize)->bool {
+pub fn window_usable(h:isize)->bool {
  use windows_sys::Win32::UI::WindowsAndMessaging::*;
  unsafe {IsWindow(h as _)!=0 && IsWindowVisible(h as _)!=0 && IsIconic(h as _)==0}
 }
 #[cfg(not(windows))]
-fn window_usable(_:isize)->bool{false}
+pub fn window_usable(_:isize)->bool{false}
 #[cfg(windows)]
 fn keyboard_recipient_valid(h:isize,w:isize)->bool {
  use windows_sys::Win32::UI::WindowsAndMessaging::*;
- unsafe {IsWindow(h as _)!=0 && IsWindow(w as _)!=0 && GetAncestor(w as _,GA_ROOT)==h as _ && IsWindowVisible(w as _)!=0 && IsIconic(h as _)==0}
+  unsafe {window_usable(h) && IsWindow(w as _)!=0 && GetAncestor(w as _,GA_ROOT)==h as _ && IsWindowVisible(w as _)!=0}
 }
 #[cfg(not(windows))]
 fn keyboard_recipient_valid(_:isize,_:isize)->bool{false}
@@ -565,18 +574,14 @@ pub fn window_exists(h:isize)->bool {unsafe {windows_sys::Win32::UI::WindowsAndM
 pub fn window_exists(_:isize)->bool {false}
 
 impl Diagnostic {
- pub fn show_groups(&mut self,h:isize)->Result<(),String>{let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;group_key(h,w,true)?;self.groups_held=Some((h,w));Ok(())}
+ pub fn show_groups(&mut self,h:isize)->Result<(),String>{let w=recipient_at(h).ok_or("Destinataire clavier indisponible")?;group_key(h,w,true)?;self.groups_held=Some((h,w));Ok(())}
  pub fn release_groups(&mut self){if let Some((h,w))=self.groups_held.take(){if let Err(e)=group_key(h,w,false){self.log.push(e);}}}
  pub fn dismiss_result(&self,h:isize)->Result<(),String>{
- let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
- character_key(h,w,0x1b)
- }
- pub fn ready_combat(&self,h:isize)->Result<(),String>{
-  let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
-  spell_shortcut_impl(h,w,"F1")
- }
+  let w=recipient_at(h).ok_or("Destinataire clavier indisponible")?;
+  character_key(h,w,0x1b)
+  }
  pub fn open_character(&self,h:isize)->Result<(),String>{
-  let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
+   let w=recipient_at(h).ok_or("Destinataire clavier indisponible")?;
   character_key(h,w,0x43)
  }
 }
@@ -587,7 +592,7 @@ impl Drop for Diagnostic {
 fn group_key(h:isize,w:isize,pressed:bool)->Result<(),String>{
  use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
   unsafe {
-  if IsWindow(w as _)==0 || GetAncestor(w as _,GA_ROOT)!=h as _ || (pressed&&(!keyboard_recipient_valid(h,w)||!game_active(h)||emergency())){return Err("Z : destinataire invalide ou jeu inactif".into());}
+   if IsWindow(w as _)==0 || GetAncestor(w as _,GA_ROOT)!=h as _ || (pressed&&(!keyboard_recipient_valid(h,w)||emergency())){return Err("Z : destinataire invalide ou F8".into());}
  let scan=MapVirtualKeyW(0x5a,0);
  let down=(1u32|(scan<<16)) as LPARAM;
  let up=((down as u32)|0xc0000000) as i32 as LPARAM;
@@ -600,7 +605,7 @@ fn group_key(_:isize,_:isize,_:bool)->Result<(),String>{Err("Windows requis".int
 #[cfg(windows)]
 fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
  use windows_sys::Win32::{Foundation::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
- if !game_active(h)||!keyboard_recipient_valid(h,w)||emergency(){return Err("Jeu inactif ou clavier invalide".into());}
+ if !keyboard_recipient_valid(h,w)||emergency(){return Err("Destinataire clavier invalide ou F8".into());}
  unsafe {let down=(1u32|(MapVirtualKeyW(vk as u32,0)<<16)) as LPARAM;let up=((down as u32)|0xc0000000) as i32 as LPARAM;
   if PostMessageW(w as _,WM_KEYDOWN,vk,down)==0{return Err(format!("Envoi touche {vk:#x} : erreur {}",GetLastError()));}
   if PostMessageW(w as _,WM_KEYUP,vk,up)==0{return Err(format!("Relâchement touche {vk:#x} : erreur {}",GetLastError()));}}
@@ -610,7 +615,7 @@ fn character_key(h:isize,w:isize,vk:usize)->Result<(),String>{
 fn character_key(_:isize,_:isize,_:usize)->Result<(),String>{Err("Windows requis".into())}
 
 
-pub fn click_monster(h:isize,x:i32,y:i32)->Result<String,String>{if !game_active(h)||emergency(){return Err("Jeu inactif ou F8".into());}execute(h,Method::Send,Action::Left,x,y,false)}
+pub fn click_monster(h:isize,x:i32,y:i32)->Result<String,String>{execute_mode(h,Method::Post,Action::Left,x,y,Mode::Background)}
 
 #[cfg(windows)]
 pub fn calibration_click()->bool {unsafe {use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState; GetAsyncKeyState(0x11)<0 && GetAsyncKeyState(0x01)<0}}
@@ -619,13 +624,21 @@ pub fn calibration_click()->bool {false}
 
 impl Diagnostic {
  pub fn spell_shortcut(&self,h:isize,key:&str)->Result<(),String>{
-  let w=recipient_at(h).ok_or("Cible indisponible : activez le jeu")?;
+   let w=match self.keyboard_valid.filter(|&(target,w)|target==h&&keyboard_recipient_valid(h,w)) {
+       Some((_,w))=>w,
+       None=>{
+           let w=recipient_at(h).ok_or("Destinataire clavier indisponible")?;
+           #[cfg(windows)]
+           let w=prefer_chromium(h as _,w as _,false)? as isize;
+           w
+       }
+   };
   spell_shortcut_impl(h,w,key)
  }
 }
 #[cfg(windows)]
 fn spell_shortcut_impl(h:isize,w:isize,key:&str)->Result<(),String>{
- use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+  use windows_sys::Win32::{Foundation::*,UI::{Input::KeyboardAndMouse::*,WindowsAndMessaging::*}};
  let mut ctrl=false;
  let mut shift=false;
  let mut alt=false;
@@ -647,21 +660,33 @@ fn spell_shortcut_impl(h:isize,w:isize,key:&str)->Result<(),String>{
   }
  }
  let vk=vk.ok_or("Touche manquante")?;
- if !game_active(h)||!keyboard_recipient_valid(h,w)||emergency(){return Err("Jeu inactif ou F8".into());}
+  if !keyboard_recipient_valid(h,w)||emergency(){return Err("Destinataire clavier invalide ou F8".into());}
  unsafe {
   let mut keys=Vec::new();
   if ctrl{keys.push(0x11u16);}if shift{keys.push(0x10);}if alt{keys.push(0x12);}keys.push(vk);
-  // Never release a key physically held by the user.
-  if [0x11,0x10,0x12,0x5b,0x5c].iter().any(|&k|GetAsyncKeyState(k)<0)||GetAsyncKeyState(vk as i32)<0{return Err("Raccourci suspendu : touche déjà maintenue".into());}
-  let mut pressed=Vec::new();
-  for &k in &keys{
-   if !game_active(h)||emergency(){for &release in pressed.iter().rev(){keybd_event(release as u8,0,KEYEVENTF_KEYUP,0);}return Err("Entrée annulée".into());}
-   keybd_event(k as u8,0,0,0);pressed.push(k);
+   let post=|k:u16,released:bool|{
+    let alt_context=alt&&k==vk&&k!=0x12;
+    let system=k==0x12||alt_context;
+    let msg=match (system,released){(false,false)=>WM_KEYDOWN,(false,true)=>WM_KEYUP,(true,false)=>WM_SYSKEYDOWN,(true,true)=>WM_SYSKEYUP};
+    let scan=MapVirtualKeyW(k as u32,MAPVK_VK_TO_VSC)&0xff;
+    let bits=1|(scan<<16)|(if alt_context{1<<29}else{0})|(if released{0xc0000000}else{0});
+    if PostMessageW(w as _,msg,k as WPARAM,(bits as i32) as LPARAM)==0 {
+     Err(format!("PostMessage clavier {key} : erreur Win32 {}",GetLastError()))
+    }else{Ok(())}
+   };
+   let mut pressed=Vec::new();
+   let mut result=Ok(());
+   for &k in &keys{
+    result=if !keyboard_recipient_valid(h,w)||emergency(){Err("Destinataire clavier invalide ou F8".into())}else{post(k,false)};
+    if result.is_err(){break;}
+    pressed.push(k);
+   }
+   for &k in pressed.iter().rev(){
+    let released=if keyboard_recipient_valid(h,w){post(k,true)}else{Err("Destinataire clavier perdu".into())};
+    result=result.and(released);
+   }
+   result
   }
-  std::thread::sleep(std::time::Duration::from_millis(45));
-  for &k in pressed.iter().rev(){keybd_event(k as u8,0,KEYEVENTF_KEYUP,0);}
- }
- Ok(())
 }
 #[cfg(not(windows))]
 fn spell_shortcut_impl(_:isize,_:isize,_:&str)->Result<(),String>{Err("Windows requis".into())}

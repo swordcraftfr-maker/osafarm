@@ -460,6 +460,18 @@ pub(crate) mod tests {
         }
     }
 
+    pub(crate) fn invocation_frames() -> (ColorImage, ColorImage) {
+        let button = action_frame(true);
+        let mut before = ColorImage::new([1280,720],FLOOR);
+        for y in 42..86 {
+            before.pixels[y*1280+24..y*1280+200].copy_from_slice(&button.pixels[y*320+24..y*320+200]);
+        }
+        let mut after = before.clone();
+        diamond(&mut after,(640,360),27,13,BLUE);
+        diamond(&mut after,(671,376),27,13,BLUE);
+        (before,after)
+    }
+
     #[test]
     fn finds_tile_center_at_three_resolutions_not_blue_noise() {
         for [w, h] in geo::TEST_SIZES {

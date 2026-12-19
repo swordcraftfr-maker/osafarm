@@ -35,7 +35,7 @@ impl Profile {
    ui.horizontal_wrapped(|ui|{
     ui.label(egui::RichText::new("AZERTY").strong().color(accent));
     ui.label(format!("{} / {} configurés",self.rows.iter().filter(|r|!r.key.trim().is_empty()).count(),self.rows.len()));
-     ui.label("Barres de sorts : utilisation en premier plan");
+      ui.label("Barres de sorts : envoi à la fenêtre sélectionnée");
    });
    ui.small("Profil modifiable en mémoire. Aucun envoi de touche depuis cette page.");
    ui.horizontal_wrapped(|ui|{
