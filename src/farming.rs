@@ -168,3 +168,32 @@ pub fn loading_frame(image:&egui::ColorImage)->bool{
  for y in (h/5..h*4/5).step_by(8){for x in (w/4..w*4/5).step_by(8){let c=image.pixels[y*w+x];total+=1;if c.r().max(c.g()).max(c.b())<30{dark+=1;}}}
  total==0||dark*100>=total*90
 }
+
+ 
+/// Observation only: a lime timer bar above a green end-turn button.
+pub fn turn_visual_candidate(image: &egui::ColorImage) -> bool {
+    let [w,h] = image.size;
+    if w < 200 || h < 150 || image.pixels.len() != w.saturating_mul(h) { return false; }
+    let lime = |c: egui::Color32| c.g() >= 175 && c.r() >= 100 && c.g() > c.r().saturating_add(20) && c.b() < 140;
+    let green = |c: egui::Color32| c.g() >= 95 && c.r() >= 45 && c.g() > c.r().saturating_add(10) && c.b() < 85;
+    for y in h/2..h.saturating_sub(35) {
+        let mut start = 0;
+        let mut run = 0;
+        for x in 0..w {
+            if lime(image.pixels[y*w+x]) {
+                if run == 0 { start = x; }
+                run += 1;
+                if run == 70 {
+                    let end = (start+140).min(w);
+                    let mut rows = 0;
+                    for yy in y+12..(y+95).min(h) {
+                        let count = (start..end).filter(|&xx| green(image.pixels[yy*w+xx])).count();
+                        if count >= 45 { rows += 1; }
+                    }
+                    if rows >= 12 { return true; }
+                }
+            } else { run = 0; }
+        }
+    }
+    false
+}
