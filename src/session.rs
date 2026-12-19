@@ -96,6 +96,8 @@ pub struct Session {
     escape_at:Option<Instant>,
     map_loading:bool,
     map_stable:u8,
+    turn_visual_frames:u8,
+    turn_visual_active:bool,
     invocation_mask:u32,
     spell_calibrating:bool,
     spell_first:Option<(i32,i32)>,
@@ -148,7 +150,7 @@ pub struct Session {
 }
 impl Session {
     pub fn new(id:u64) -> Self {
-        Self { spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        Self { turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,escape_at:None,combat_black_seen:false,return_frames:0,map_loading:false,map_stable:0,ready_at:None,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,victory_frames:0,result_seen:false,escape_sent:false,result_clear:0,combat_pending:false,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_keyboard_prompted:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), focus_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn bind(&mut self,target:Option<isize>) {
@@ -250,6 +252,7 @@ impl Session {
                         Ok(image)=>{
  let loading=crate::farming::loading_frame(&image);
  if loading {
+ self.turn_visual_frames=0;self.turn_visual_active=false;
  if self.combat_pending&&self.ready_at.is_some_and(|t|t.elapsed()>=Duration::from_secs(5))&&!self.combat_black_seen{self.combat_black_seen=true;self.log_event("TRANSITION COMBAT_BLACK_SEEN");}
  self.return_frames=0;
  if !self.map_loading{self.log_event("TRANSITION MAP_LOADING");}
@@ -270,6 +273,10 @@ impl Session {
  if confirmed{self.victory_frames=1;self.result_clear=0;}
  if placement{self.victory_ocr=None;}
  if self.combat_pending&&!self.result_seen{self.farm_notice=format!("Combat verrouillé | résultat : {}",if victory{"détecté"}else{"non détecté"});}
+ if eligible && !visual && crate::farming::turn_visual_candidate(&image) { self.turn_visual_frames=self.turn_visual_frames.saturating_add(1); } else { self.turn_visual_frames=0; }
+ let turn_candidate=self.turn_visual_frames>=2;
+ if turn_candidate!=self.turn_visual_active {self.turn_visual_active=turn_candidate;self.log_event(if turn_candidate {"TURN VISUAL CANDIDATE"} else {"TURN VISUAL LOST"});}
+ if turn_candidate {self.farm_notice="Tour joueur probable : observation".into();}
  if victory {
  self.victory_frames=self.victory_frames.saturating_add(1);self.result_clear=0;
  if self.combat_pending&&self.victory_frames>=2 {
