@@ -1,0 +1,7 @@
+/target/
+/history/
+/settings.json
+/monsters_sample.json
+.env
+*.db
+*.log
