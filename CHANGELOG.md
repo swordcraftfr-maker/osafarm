@@ -99,3 +99,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.5.9
 - Restauration des tests clavier et diagnostic UI Automation asynchrone.
+
+## 0.6.0
+- Catalogue éditable des raccourcis du jeu et des 24 sorts.
