@@ -2,33 +2,31 @@ use eframe::egui;
 #[derive(Debug)]
 pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
 fn dark(c:egui::Color32)->bool {c.r()<75&&c.g()<75&&c.b()<105&&c.b()>=c.r().saturating_add(3)&&c.r().abs_diff(c.g())<22}
-fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize)>{
- let (w,h)=(image.size[0],image.size[1]);
- let mut candidates=Vec::new();
- for y in (8..h.saturating_sub(50)).step_by(2){
-  let mut x=1;
-  while x<w.saturating_sub(1){
-   if !dark(image.pixels[y*w+x]){x+=1;continue;}
-   let left=x;while x<w&&dark(image.pixels[y*w+x]){x+=1;}
-   let width=x-left;
-   if width<65||width>360{continue;}
-   let mid=left+width/2;
-   if dark(image.pixels[(y-6)*w+mid])||!dark(image.pixels[(y+6)*w+mid]){continue;}
-   if candidates.iter().any(|&(a,b,_):&(usize,usize,usize)|a.abs_diff(left)<15&&b.abs_diff(y)<15){continue;}
-   candidates.push((left,y,width));
-   if candidates.len()>=40{break;}
+fn candidates(image:&egui::ColorImage)->Vec<(usize,usize,usize,usize)>{
+ let [w,h]=image.size;
+ let step=2usize;let gw=w/step;let gh=h/step;
+ let mut mask=vec![false;gw*gh];
+ for y in 0..gh{for x in 0..gw{mask[y*gw+x]=dark(image.pixels[y*step*w+x*step]);}}
+ let mut out=Vec::new();
+ for seed in 0..mask.len(){
+  if !mask[seed]{continue;}mask[seed]=false;
+  let mut stack=vec![seed];let(mut l,mut r,mut t,mut b)=(seed%gw,seed%gw,seed/gw,seed/gw);let mut count=0;
+  while let Some(p)=stack.pop(){let x=p%gw;let y=p/gw;l=l.min(x);r=r.max(x);t=t.min(y);b=b.max(y);count+=1;
+   for q in [if x>0{Some(p-1)}else{None},if x+1<gw{Some(p+1)}else{None},if y>0{Some(p-gw)}else{None},if y+1<gh{Some(p+gw)}else{None}].into_iter().flatten(){if mask[q]{mask[q]=false;stack.push(q);}}
   }
-  if candidates.len()>=40{break;}
+  let bw=(r-l+1)*step;let bh=(b-t+1)*step;
+  if !(65..=360).contains(&bw)||bh<bw*55/100||bh>bw*4||count*100<(r-l+1)*(b-t+1)*55{continue;}
+  out.push((l*step,t*step,bw,bh));
  }
- candidates
+ out.sort_by_key(|v|std::cmp::Reverse(v.2*v.3));out.truncate(40);out
 }
 pub fn manual_boxes(image:&egui::ColorImage)->Vec<Group>{
- candidates(image).into_iter().map(|(x,y,w)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:((w as f64*0.20).round()+(w as f64*0.185).round()) as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
+ candidates(image).into_iter().map(|(x,y,w,h)|Group{x:(x+w/2) as i32,y:y as i32,width:w as i32,height:h as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}).collect()
 }
 pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  let [w,h]=image.size;
  let mut groups=Vec::new();
- for (x,y,width) in candidates(image) {
+ for (x,y,width,_height) in candidates(image) {
   let line=(width as f64*0.20).round() as usize;
   let xp_height=(width as f64*0.185).round() as usize;
   if y+2*line>=h{continue;}
