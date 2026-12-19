@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+- Etat actif, pause ou arret et chronometre par session sur overlay.
+- Boutons colores selon etat, rendu BGRA/DWM conserve.
+- Compilation et rendu non verifies.
+
+
 ## 0.4.2
 - Boutons lecture, pause et arret sur le bandeau du jeu.
 - Bandeau permanent, commandes propres a la session selectionnee.
