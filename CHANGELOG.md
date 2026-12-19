@@ -263,3 +263,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.11.2
 - Détection du placement et envoi unique de F1.
+
+## 0.11.3
+- Maintien du switch ON après engagement et pendant le placement.
