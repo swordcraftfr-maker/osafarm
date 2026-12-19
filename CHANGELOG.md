@@ -209,3 +209,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.9.0
 - Première analyse des groupes via Z et bouton HUD Combat auto (observation).
+
+## 0.9.1
+- Suspension et reprise du diagnostic farming selon disponibilité clavier et focus.
