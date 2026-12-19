@@ -120,3 +120,5 @@ Version 0.8.8 : test Vision et OCR déclenche la même actualisation que Personn
 Version 0.8.9 : zones OCR recalibrées sur panneau 462 × 792, valeurs espacées de 113 px à cette échelle, recadrage des glyphes et agrandissement adaptatif. Validation Windows requise.
 
 Version 0.8.10 : contrôle topologique complémentaire des chiffres isolés 0 et 8 ; tests synthétiques ajoutés, non exécutés.
+
+Version 0.8.11 : séparation du diagnostic visuel manuel et du test OCR complet, géométrie et résultats affichés. Moteur OCR inchangé.
