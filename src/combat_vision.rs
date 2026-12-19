@@ -37,6 +37,9 @@ const FLOOR_GREEN_BLUE_GAP: (u8, u8) = (4, 19);
 const TACTICAL_FLOOR_RGB: [(u8, u8); 3] = [(40, 108), (160, 199), (12, 91)];
 const TACTICAL_FLOOR_GREEN_RED_GAP: (u8, u8) = (88, 128);
 const TACTICAL_FLOOR_RED_BLUE_GAP: (u8, u8) = (14, 33);
+// Movement overlay on the olive map: the brightness changes across the tile,
+// but the channel gaps remain stable in the measurements from the live log.
+const OLIVE_MOVEMENT_RGB: [(u8, u8); 3] = [(46, 119), (126, 209), (0, 69)];
 const TILE_ASPECT: (f32, f32) = (1.8, 2.2);
 const TILE_MIN_FILL: f32 = 0.42;
 // Fractions of the painted diamond's width, inferred from the reference.
@@ -336,6 +339,9 @@ fn floor(c: Color32) -> bool {
         || (matches_rgb(c, TACTICAL_FLOOR_RGB)
             && between(c.g().saturating_sub(c.r()), TACTICAL_FLOOR_GREEN_RED_GAP)
             && between(c.r().saturating_sub(c.b()), TACTICAL_FLOOR_RED_BLUE_GAP))
+        || (matches_rgb(c, OLIVE_MOVEMENT_RGB)
+            && between(c.g().saturating_sub(c.r()), (79, 89))
+            && between(c.r().saturating_sub(c.b()), (51, 61)))
         || ((180..=204).contains(&c.r()) && (87..=108).contains(&c.b())
             && (1..=4).contains(&c.r().saturating_sub(c.g()))
             && (93..=101).contains(&c.r().saturating_sub(c.b())))
@@ -712,6 +718,27 @@ pub(crate) mod tests {
         let mut isolated=before.clone();
         diamond(&mut isolated,(671,344),27,13,tinted);
         assert_eq!(summon_target(&before,&isolated),None);
+    }
+
+    #[test]
+    fn accepts_live_olive_movement_gradient_but_rejects_stale_preview_and_obstacles() {
+        let (before, mut after, free) = blue_only_frames();
+        let mut green = before.clone();
+        for (i, pixel) in green.pixels.iter_mut().enumerate() {
+            if *pixel == FLOOR {
+                let v = ((i % green.size[0]) % 27) as u8;
+                *pixel = Color32::from_rgb(73 + v, 157 + v, 17 + v);
+            }
+            if after.pixels[i] == FLOOR {
+                after.pixels[i] = *pixel;
+            }
+        }
+        let mut report = String::new();
+        let target = super::summon_target(&green, &after, |s| report = s.to_owned());
+        assert!(target.is_some_and(|p| free.contains(&p)));
+        assert_eq!(report.matches(" eligible]").count(), 11);
+        assert!(report.contains("before_not_floor"));
+        assert_eq!(summon_target(&after, &after), None);
     }
 
     #[test]
