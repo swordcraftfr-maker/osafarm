@@ -27,3 +27,36 @@ pub fn physical_click(handle:Option<isize>,x:i32,y:i32)->Result<String,String>{
 #[cfg(not(windows))]pub fn capture(_:Option<isize>)->Result<egui::ColorImage,String>{Err("Windows requis".into())}
 #[cfg(not(windows))]#[allow(dead_code)]
 pub fn physical_click(_:Option<isize>,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
+
+pub type PanelRect=(i32,i32,i32,i32);
+/// Experimental visual detector: violet header, dark blue body, bright title.
+pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
+ let [w,h]=image.size;
+ if w<240 || h<300{return None;}
+ let p=|x:usize,y:usize|image.pixels[y*w+x];
+ let header=|c:egui::Color32|c.r()>=42 && c.r()<=115 && c.g()>=40 && c.g()<=110 && c.b()>=c.r().saturating_add(5) && c.b()>=c.g().saturating_add(8);
+ let body=|c:egui::Color32|c.r()>=18 && c.r()<=65 && c.g()>=19 && c.g()<=70 && c.b()>=c.r().saturating_add(5) && c.b()<=105;
+ let mut best=None;let mut best_score=0usize;
+ for y in (4..h-280).step_by(4){
+  let mut x=0;
+  while x<w {
+   if !header(p(x,y)){x+=1;continue;}
+   let left=x;while x<w && header(p(x,y)){x+=1;}
+   let width=x-left;
+   if !(260..=850).contains(&width) || left+width>=w {continue;}
+   let mut bright=0;
+   for yy in y.saturating_sub(12)..(y+24).min(h){for xx in left+width/5..left+width*4/5{let c=p(xx,yy);if c.r()>180 && c.g()>180 && c.b()>180{bright+=1;}}}
+   if bright<65{continue;}
+   let mut bottom=y+32;let mut misses=0;
+   for yy in (y+32..h).step_by(4){
+    let hits=(1..10).filter(|k|body(p(left+width*k/10,yy))).count();
+    if hits>=6 {bottom=yy;misses=0;}else{misses+=1;if misses>=5{break;}}
+   }
+   let height=bottom.saturating_sub(y);
+   if height<280 || height>width*3 || height<width*3/4{continue;}
+   let score=height*width;
+   if score>best_score {best_score=score;best=Some((left as i32,y.saturating_sub(4) as i32,width as i32,(height+4) as i32));}
+  }
+ }
+ best
+}
