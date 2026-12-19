@@ -205,3 +205,6 @@ Analyse visuelle uniquement ; résultats temporaires huit secondes, effacés à 
 
 ## Etat v0.9.8
 Pression Z maintenue pendant la capture, relâchement sur annulation et perte de focus ; HUD masqué au survol. Validation Windows requise.
+
+## Etat v0.9.9
+Temporisation 350 ms ; diagnostic OCR brut des candidats. Seuil XP expérimental 105.
