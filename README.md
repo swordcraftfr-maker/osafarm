@@ -32,6 +32,8 @@ Si aucun des sorts d’invocation configurés ne produit de cible valide (par ex
 
 Calibrez la barre quand les invocations sont disponibles et leurs icônes en couleur. OsaFarm peut ignorer une icône nettement grisée par rapport à cette référence et passer le tour si tous les sorts restants sont grisés sur deux captures (`INVOCATION GREY`). Une simple différence de couleur ne suffit pas. Après un redimensionnement, recalibrez pour réactiver cette comparaison ; sinon les tentatives bornées restent le mode de secours.
 
+Si FIN DE TOUR reste visible et actif pendant 1,2 s après l’envoi, un seul clic de secours est possible (`ACTION END TURN … retry=1`). La disparition du bouton annule cette relance.
+
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.

@@ -219,6 +219,7 @@ enum DecisionCommand { #[default] None, ToggleEngagement, ConfirmEnd }
 enum CombatInput<'a> { Key(&'a str), Click(i32,i32) }
 const COMBAT_CAPTURE_PERIOD: Duration = Duration::from_millis(250);
 const READY_RETRY_PERIOD: Duration = Duration::from_millis(750);
+const END_TURN_RETRY_PERIOD: Duration = Duration::from_millis(1200);
 const INVOCATION_FIRST_SCAN: Duration = Duration::from_millis(180);
 const INVOCATION_PREVIEW_TIMEOUT: Duration = Duration::from_millis(900);
 const ENGAGEMENT_TIMEOUT: Duration = Duration::from_secs(4);
@@ -263,6 +264,8 @@ pub struct Session {
     engagement_tried:Vec<MonsterPoint>,
     ready_sent:bool,
     end_turn_sent:bool,
+    end_turn_sent_at:Option<Instant>,
+    end_turn_retried:bool,
     inactive_turn_frames:u8,
     map_loading:bool,
     map_stable:u8,
@@ -326,7 +329,7 @@ pub struct Session {
 impl Session {
     pub fn new(id:u64) -> Self {
         Self { action_ocr:ActionOcr::default(), end_turn_sent:false, inactive_turn_frames:0, invocation_no_target:None,
-        spell_calibration_size:None,grey_spell_slots:0,
+        spell_calibration_size:None,grey_spell_slots:0,end_turn_sent_at:None,end_turn_retried:false,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
         manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
@@ -648,6 +651,8 @@ impl Session {
         self.missing_combat_frames=0;
         self.ready_sent=false;
         self.end_turn_sent=false;
+        self.end_turn_sent_at=None;
+        self.end_turn_retried=false;
         self.inactive_turn_frames=0;
         self.ready_attempts=0;
         self.ready_retry_at=None;
@@ -681,6 +686,7 @@ impl Session {
 
     fn farm_frame_unavailable(&mut self) {
         self.engagement_seen.clear();
+        self.end_turn_sent_at=None;
         self.inactive_turn_frames=0;
         self.observe_action_button(false);
         self.placement_frames=0;
@@ -840,6 +846,7 @@ impl Session {
         // After a spell has been attempted, a grid without HUD may be its
         // preview, not deployment: do not send F1 or select a new spell here.
          if label.is_none() && placement_zone && self.invocation_attempted != 0 {
+             self.end_turn_sent_at=None;
              self.grey_spell_slots=0;
             self.placement_frames=0;
             if act && self.engage_armed && self.turn_visual_active && self.invocation_pending.is_some() {
@@ -851,7 +858,8 @@ impl Session {
             }
             return;
         }
-        let placement=label==Some(ActionLabel::Ready) || placement_zone;
+         let placement=label==Some(ActionLabel::Ready) || placement_zone;
+         if placement || label!=Some(ActionLabel::EndTurn) {self.end_turn_sent_at=None;}
         let stable_placement=self.observe_placement(placement);
         let stable_turn=self.observe_action_button(label==Some(ActionLabel::EndTurn) && !placement);
         if stable_turn {
@@ -893,7 +901,19 @@ impl Session {
          let grey_slots=if self.turn_visual_active {self.grey_spells(image)} else {0};
          let confirmed_grey=self.grey_spell_slots & grey_slots;
          self.grey_spell_slots=grey_slots;
-         if !stable_turn || self.end_turn_sent || self.invocation_wait.is_some_and(|at|Instant::now()<at) {return;}
+         if !stable_turn {return;}
+         if self.end_turn_sent {
+             if let (Some(at),Some((x,y)))=(self.end_turn_sent_at,end_turn_center) {
+                 if !self.end_turn_retried && at.elapsed()>=END_TURN_RETRY_PERIOD {
+                     self.end_turn_retried=true;
+                     let result=send(&self.input,h,CombatInput::Click(x,y));
+                     self.log_event(&format!("ACTION END TURN via=button retry=1 result={result:?}"));
+                     let _=self.record_send(result);
+                 }
+             }
+             return;
+         }
+         if self.invocation_wait.is_some_and(|at|Instant::now()<at) {return;}
          let remaining=self.invocation_mask & !self.invocation_attempted;
          if self.invocation_pending.is_some() {
              self.resolve_invocation(h,image,send);
@@ -915,6 +935,7 @@ impl Session {
                  (CombatInput::Click(x,y),"button")
              } else {return;};
              self.end_turn_sent=true;
+             self.end_turn_sent_at=Some(Instant::now());
              let result=send(&self.input,h,action);
              self.log_event(&format!("ACTION END TURN via={via} result={result:?}"));
              self.farm_notice=match self.record_send(result) {
@@ -929,6 +950,8 @@ impl Session {
             self.invocation_attempted=0;
             if self.end_turn_sent {self.log_event("END TURN PHASE_CHANGED");}
             self.end_turn_sent=false;
+            self.end_turn_sent_at=None;
+            self.end_turn_retried=false;
         }
     }
 
@@ -1282,6 +1305,35 @@ mod tests {
         assert_eq!(s.invocation_attempted,1);
         assert!(!s.observe_action_button(true));
         assert!(s.observe_action_button(true));
+    }
+
+    #[test]
+    fn end_turn_retries_once_only_on_a_stable_active_button() {
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        s.invocation_mask=1;
+        s.invocation_attempted=1;
+        let profile=crate::shortcuts::Profile::default();
+        let frame=eframe::egui::ColorImage::default();
+        let clicks=std::cell::Cell::new(0);
+        let send=|_:&crate::input::Diagnostic,_:isize,action:CombatInput<'_>|{
+            assert!(matches!(action,CombatInput::Click(10,10)));
+            clicks.set(clicks.get()+1);
+            Ok(())
+        };
+        let tick=|s:&mut Session,label:Option<ActionLabel>|s.combat_frame(1,&frame,&profile,label,
+            label.map(|_|(10,10)),false,true,&send);
+        let active=Some(ActionLabel::EndTurn);
+        tick(&mut s,active);
+        tick(&mut s,active);
+        tick(&mut s,active);
+        assert_eq!(clicks.get(),1);
+        s.end_turn_sent_at=Some(Instant::now()-END_TURN_RETRY_PERIOD);
+        tick(&mut s,active);
+        assert_eq!(clicks.get(),2);
+        tick(&mut s,None);
+        for _ in 0..3 {tick(&mut s,active);}
+        assert_eq!(clicks.get(),2);
     }
 
     #[test]
