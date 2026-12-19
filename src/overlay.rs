@@ -14,7 +14,7 @@ mod platform {
                 let Some(target) = target else { self.hide(); return; };
                 let h = target as HWND;
                 let mut r: RECT = std::mem::zeroed();
-                if IsWindow(h)==0 || IsIconic(h)!=0 || GetForegroundWindow()!=h || GetWindowRect(h,&mut r)==0 { self.hide(); return; }
+                if IsWindow(h)==0 || IsIconic(h)!=0 || IsWindowVisible(h)==0 || GetWindowRect(h,&mut r)==0 { self.hide(); return; }
                 let w=r.right-r.left; let t=r.bottom-r.top;
                 if w<8 || t<8 { self.hide(); return; }
                 let class: Vec<u16> = "STATIC".encode_utf16().chain(Some(0)).collect();
@@ -26,7 +26,7 @@ mod platform {
                         SetLayeredWindowAttributes(self.bars[i],0,255,LWA_ALPHA);
                     }
                     let bar=self.bars[i];
-                    SetWindowPos(bar, HWND_TOPMOST,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+                    SetWindowPos(bar, h,x,y,w,t,SWP_NOACTIVATE|SWP_SHOWWINDOW);
                     let dc=GetDC(bar);
                     if !dc.is_null() {
                         let brush=CreateSolidBrush(0x000000ff);
