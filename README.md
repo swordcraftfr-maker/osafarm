@@ -82,3 +82,5 @@ Version 0.7.3 : capture écran de la zone client active pour diagnostiquer le d�
 Version 0.7.4 : exclusion de capture demandée pour le contour, zone morte de 6–8 px et maintien 450 ms en cas de perte brève. Validation Windows requise.
 
 Version 0.7.5 : verrouillage des dimensions après cinq observations concordantes ; rejet des variations excessives, recalibration au changement de dimensions de capture ou redémarrage du worker. Validation Windows requise.
+
+Version 0.7.6 : suppression du verrouillage permanent, retour au suivi v0.7.4 avec limitation des agrandissements brusques. Validation Windows requise.
