@@ -100,3 +100,6 @@ Panneau central indépendant du survol, boutons natifs sans activation. Affiché
 
 ## Etat v0.6.8
 Surveillance du focus à chaque tick de session sélectionnée. Pause automatique distincte de la pause manuelle ; reprise de capture au retour du focus. Validation clavier conservée. Pas de moteur farming opérationnel.
+
+## Etat v0.6.9
+Refonte visuelle des panneaux natifs sans changement de la logique de focus. Rendu BGRA conservé.
