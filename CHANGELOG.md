@@ -203,3 +203,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.10
 - Reconnaissance complémentaire des boucles des chiffres 0 et 8.
+
+## 0.8.11
+- Séparation des commandes de diagnostic visuel et de lecture OCR.
