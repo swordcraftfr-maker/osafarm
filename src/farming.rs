@@ -1,6 +1,6 @@
 use eframe::egui;
 #[derive(Debug)]
-pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String}
+pub struct Group {pub x:i32,pub y:i32,pub level:u32,pub xp:u32,pub width:i32,pub height:i32,pub raw_level:String,pub raw_xp:String,pub original:egui::ColorImage,pub level_mask:egui::ColorImage,pub xp_mask:egui::ColorImage}
 fn dark(c:egui::Color32)->bool {c.r()<55&&c.g()<55&&c.b()<85&&c.b()>c.r().saturating_add(5)}
 pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  let (w,h)=(image.size[0],image.size[1]);
@@ -24,19 +24,42 @@ pub fn scan(image:&egui::ColorImage)->Result<Vec<Group>,String>{
  for (x,y,width) in candidates {
   let line=(width as f64*0.20).round() as usize;
   if y+2*line>=h{continue;}
-  let read=|top:usize,digits:bool,threshold:u8|->Result<String,String>{
-   let mut data=format!("P5\n{} {}\n255\n",width*3+16,line*3+16).into_bytes();
-   for yy in 0..line*3+16{for xx in 0..width*3+16{
-    let v=if xx<8||yy<8||xx>=width*3+8||yy>=line*3+8{255}else{let c=image.pixels[(top+(yy-8)/3)*w+x+(xx-8)/3];if c.r().min(c.g()).min(c.b())>threshold{0}else{255}};data.push(v);
-   }}
-   crate::character_ocr::read(&data,digits,"7")
+  let crop=|left:usize,top:usize,cw:usize,ch:usize| {
+   let mut pixels=Vec::with_capacity(cw*ch);
+   for yy in top..top+ch {pixels.extend_from_slice(&image.pixels[yy*w+left..yy*w+left+cw]);}
+   egui::ColorImage{size:[cw,ch],pixels}
   };
-  let title=read(y,false,145)?;if !title.to_lowercase().contains("niveau"){continue;}
-  let level=title.split_whitespace().last().and_then(|v|v.trim_matches(|c:char|!c.is_ascii_digit()).parse::<u32>().ok()).unwrap_or(0);
-  let raw_xp=read(y+line,false,105)?;let upper=raw_xp.trim().to_uppercase();let raw=upper.strip_suffix("XP").or_else(||upper.strip_suffix("X P")).unwrap_or("");
-  let digits:String=raw.chars().filter(|c|!c.is_whitespace()).collect();
-  let xp=digits.parse::<u32>().unwrap_or(0);
-  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line*2) as i32,raw_level:title,raw_xp});
+  let original=crop(x,y,width,line*2);
+  let normalize=|src:&egui::ColorImage,threshold:u8| {
+   let [sw,sh]=src.size;
+   let mut minx=sw;let mut miny=sh;let mut maxx=0;let mut maxy=0;
+   let ink=|c:egui::Color32|c.r().min(c.g()).min(c.b())>=threshold;
+   for yy in 0..sh{for xx in 0..sw{if ink(src.pixels[yy*sw+xx]){minx=minx.min(xx);miny=miny.min(yy);maxx=maxx.max(xx);maxy=maxy.max(yy);}}}
+   if minx==sw{return egui::ColorImage::new([24,24],egui::Color32::WHITE);}
+   let scale=(48/(maxy-miny+1)).clamp(2,8);
+   let dw=(maxx-minx+1)*scale+24;let dh=(maxy-miny+1)*scale+24;
+   let mut out=egui::ColorImage::new([dw,dh],egui::Color32::WHITE);
+   for yy in 12..dh-12{for xx in 12..dw-12{if ink(src.pixels[(miny+(yy-12)/scale)*sw+minx+(xx-12)/scale]){out.pixels[yy*dw+xx]=egui::Color32::BLACK;}}}
+   out
+  };
+  let read=|mask:&egui::ColorImage,digits:bool,psm:&str| {
+   let mut data=format!("P5\n{} {}\n255\n",mask.size[0],mask.size[1]).into_bytes();
+   data.extend(mask.pixels.iter().map(|c|c.r()));
+   crate::character_ocr::read(&data,digits,psm)
+  };
+  let title_mask=normalize(&crop(x,y,width,line),145);
+  let title=read(&title_mask,false,"7")?;
+  if !title.to_lowercase().contains("niveau"){continue;}
+  let lx=width*65/100;let level_src=crop(x+lx,y,width-lx,line);
+  let xp_src=crop(x+width/12,y+line,width*72/100,line);
+  let level_mask=normalize(&level_src,145);
+  let xp_mask=normalize(&xp_src,105);
+  let number=|v:&str|v.chars().filter(|c|!c.is_whitespace()).collect::<String>().parse::<u32>().ok().filter(|v|*v>0);
+  let a=read(&level_mask,true,"7")?;let b=read(&normalize(&level_src,120),true,"8")?;
+  let c=read(&xp_mask,true,"7")?;let d=read(&normalize(&xp_src,130),true,"8")?;
+  let agree=|a:&str,b:&str|match (number(a),number(b)){(Some(a),Some(b)) if a==b=>a,_=>0};
+  let level=agree(&a,&b);let xp=agree(&c,&d);
+  groups.push(Group{x:(x+width/2) as i32,y:y as i32,level,xp,width:width as i32,height:(line*2) as i32,raw_level:format!("{title} / {a} / {b}"),raw_xp:format!("{c} / {d}"),original,level_mask,xp_mask});
  }
  groups.sort_by_key(|g|(std::cmp::Reverse(g.level>0&&g.xp>0),std::cmp::Reverse(g.xp),g.level));
  Ok(groups)
