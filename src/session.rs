@@ -24,8 +24,11 @@ impl Worker {
             let mut count = 0;
             let mut fps = 0.0;
             let mut since = Instant::now();
+            let mut hz=if detect {vision::refresh_hz(target)}else{30};
+            let mut refresh_checked=Instant::now();
             while !flag.load(Ordering::Relaxed) {
                 let start = Instant::now();
+                if detect && refresh_checked.elapsed()>=Duration::from_secs(1){hz=vision::refresh_hz(target);refresh_checked=Instant::now();}
                 let result = if crate::input::game_active(target) {vision::capture(Some(target))} else {Err("Jeu inactif : capture suspendue".into())};
                 let latency = start.elapsed().as_secs_f64()*1000.0;
                 let mut panel=None;
@@ -57,7 +60,7 @@ impl Worker {
                 };
                 if since.elapsed() >= Duration::from_secs(1) { fps = count as f64 / since.elapsed().as_secs_f64(); count=0; since=Instant::now(); }
                 if let Ok(mut slot) = output.lock() { *slot = Some(Sample { panel, latency, fps, status, changed }); }
-                std::thread::sleep(Duration::from_millis(if detect {16}else{33}).saturating_sub(start.elapsed()));
+                std::thread::sleep(Duration::from_secs_f64(1.0/hz.max(1) as f64).saturating_sub(start.elapsed()));
             }
         });
         Self { stop, latest, thread: Some(thread) }
