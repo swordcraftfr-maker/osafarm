@@ -182,3 +182,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.3
 - Bouton Actualiser intégré à la fiche HUD et remplacement des formes manuelles par des glyphes système.
+
+## 0.8.4
+- Provisionnement automatique du moteur OCR et du modèle figés ; suppression de la dépendance au PATH.
