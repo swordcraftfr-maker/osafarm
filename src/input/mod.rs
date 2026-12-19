@@ -8,6 +8,8 @@ enum Action { Left, Right, Double }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode { Background }
 pub struct Diagnostic {
+    uia_name:String,
+    uia_job:Option<std::sync::mpsc::Receiver<String>>,
     key_pending:Option<(Instant,isize,Method,bool,i32,i32)>,
     mode:Mode, method: Method, action: Action, x:i32, y:i32, vm:bool,
     pending:Option<(Instant,isize,Method,Action,i32,i32,Mode)>,
@@ -16,7 +18,7 @@ pub struct Diagnostic {
     armed:bool, key_down:bool,
 }
 impl Default for Diagnostic {
-    fn default()->Self { Self {key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
+    fn default()->Self { Self {uia_name:"Inventaire".into(),uia_job:None,key_pending:None,mode:Mode::Background,method:Method::Send,action:Action::Left,x:0,y:0,vm:false,pending:None,log:Vec::new(),notice:None,armed:false,key_down:false} }
 }
 impl Diagnostic {
     pub fn cancel(&mut self) { self.armed=false; if self.pending.take().is_some() | self.key_pending.take().is_some() {self.log.push("Test annulé".into());self.notice=Some((Instant::now()+Duration::from_secs(4),"TEST ANNULE".into()));} }
@@ -27,6 +29,7 @@ impl Diagnostic {
     }
     pub fn marker(&self)->Option<(i32,i32)> {self.pending.map(|(_,_,_,_,x,y,_)|(x,y))}
     pub fn tick(&mut self,target:Option<isize>,selected:bool) {
+        if let Some(job)=&self.uia_job {match job.try_recv(){Ok(line)=>{self.log.push(line);self.uia_job=None;},Err(std::sync::mpsc::TryRecvError::Disconnected)=>{self.log.push("UIA : worker interrompu".into());self.uia_job=None;},_=>{}}}
         let down=test_key(); let pressed=down && !self.key_down; self.key_down=down;
         if !selected || emergency() {self.armed=false;self.cancel();return;}
         if let Some((at,h,m,character,x,y))=self.key_pending {
@@ -58,7 +61,7 @@ impl Diagnostic {
         let frame=||egui::Frame::none().fill(panel).stroke(stroke).rounding(8.0).inner_margin(egui::Margin::same(14.0));
         self.mode=Mode::Background;
         if target.is_none() {self.cancel();}
-        let busy=self.pending.is_some() || self.key_pending.is_some();
+        let busy=self.pending.is_some() || self.key_pending.is_some() || self.uia_job.is_some();
         let enabled=target.is_some() && !busy;
         egui::ScrollArea::vertical().id_salt("input_diagnostic").show(ui,|ui|{
             frame().show(ui,|ui|{
@@ -128,8 +131,39 @@ impl Diagnostic {
             ui.add_space(10.0);
             frame().show(ui,|ui|{
                 ui.set_width(ui.available_width());
+                ui.heading("03  Tests clavier");
+                ui.small("Touche I, délai 3 secondes, coordonnées de ciblage souris.");
                 ui.horizontal_wrapped(|ui|{
-                    ui.heading("03  Journal");
+                    for (label,m,character) in [("I / PostMessage",Method::Post,false),("I / SendMessage",Method::Send,false),("i / WM_CHAR",Method::Send,true)] {
+                        if ui.add_enabled(enabled && self.key_pending.is_none(),egui::Button::new(label)).clicked(){
+                            self.armed=false;
+                            if let Some(h)=target {self.key_pending=Some((Instant::now()+Duration::from_secs(3),h,m,character,self.x,self.y));}
+                        }
+                    }
+                });
+                if let Some((at,..))=self.key_pending {ui.label(format!("Clavier dans {:.1} s",at.saturating_duration_since(Instant::now()).as_secs_f32()));}
+            });
+            ui.add_space(10.0);
+            frame().show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.heading("04  Accessibilité Windows (UIA)");
+                ui.small("Exploration en lecture seule ou invocation explicite d'un élément nommé. Aucun focus demandé.");
+                ui.text_edit_singleline(&mut self.uia_name);
+                ui.horizontal_wrapped(|ui|{
+                    for (label,invoke) in [("Explorer les éléments",false),("Invoquer le nom exact",true)] {
+                        if ui.add_enabled(enabled && self.uia_job.is_none() && (!invoke || !self.uia_name.trim().is_empty()),egui::Button::new(label)).clicked(){
+                            self.armed=false;
+                            if let Some(h)=target {self.uia_job=Some(start_uia(h,self.uia_name.clone(),invoke));}
+                        }
+                    }
+                });
+                if self.uia_job.is_some(){ui.spinner();ui.label("UIA en cours — invocation déjà lancée non annulable.");}
+            });
+            ui.add_space(10.0);
+            frame().show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui|{
+                    ui.heading("05  Journal");
                     ui.label(format!("{} événements",self.log.len()));
                     if ui.add_enabled(!self.log.is_empty(),egui::Button::new("Effacer")).clicked(){self.log.clear();}
                     if ui.add_enabled(!self.log.is_empty(),egui::Button::new("Copier")).clicked(){ui.ctx().copy_text(self.log.join("\n"));}
@@ -254,3 +288,52 @@ fn inventory_key(target:isize,method:Method,character:bool,x:i32,y:i32)->Result<
 }
 #[cfg(not(windows))]
 fn inventory_key(_:isize,_:Method,_:bool,_:i32,_:i32)->Result<String,String>{Err("Windows requis".into())}
+
+fn start_uia(h:isize,name:String,invoke:bool)->std::sync::mpsc::Receiver<String>{
+    let (tx,rx)=std::sync::mpsc::channel();
+    std::thread::spawn(move||{let _=tx.send(run_uia(h,&name,invoke));});
+    rx
+}
+#[cfg(windows)]
+fn run_uia(h:isize,name:&str,invoke:bool)->String{
+    use std::{process::{Command,Stdio},os::windows::process::CommandExt};
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe {if IsWindow(h as _)==0 || IsIconic(h as _)!=0 || emergency(){return "UIA : cible indisponible".into();}}
+    let script=r#"
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([long]$env:OSA_HWND))
+if ($null -eq $root) { throw 'No UIA root' }
+$walker=[System.Windows.Automation.TreeWalker]::ControlViewWalker
+$q=New-Object 'System.Collections.Generic.Queue[System.Windows.Automation.AutomationElement]'
+$q.Enqueue($root)
+$matches=New-Object 'System.Collections.Generic.List[System.Windows.Automation.AutomationElement]'
+$n=0
+while ($q.Count -gt 0 -and $n -lt 200) {
+ $e=$q.Dequeue(); $n++
+ $p=$null
+ $can=$e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$p)
+ $label=$e.Current.Name
+ if ($can -and $e.Current.IsEnabled -and $label -eq $env:OSA_NAME) {$matches.Add($e)}
+ if ($env:OSA_INVOKE -eq '0') { Write-Output ("{0} | {1} | Invoke={2}" -f $e.Current.ControlType.ProgrammaticName,$label,$can) }
+ $child=$walker.GetFirstChild($e)
+ while ($null -ne $child -and $q.Count -lt 200) {$q.Enqueue($child);$child=$walker.GetNextSibling($child)}
+}
+Write-Output ("UIA explored={0}, matches={1}, remaining={2}" -f $n,$matches.Count,$q.Count)
+if ($env:OSA_INVOKE -eq '1') {
+ if ($matches.Count -ne 1 -or $q.Count -ne 0) {throw 'Exact unique match not established'}
+ $pattern=$matches[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+ $pattern.Invoke()
+ Write-Output 'Invoke returned; verify game reaction'
+}
+"#;
+    let mut child=match Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command",script]).env("OSA_HWND",h.to_string()).env("OSA_NAME",name).env("OSA_INVOKE",if invoke{"1"}else{"0"}).creation_flags(0x08000000).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn(){Ok(c)=>c,Err(e)=>return format!("UIA : {e}")};
+    use std::io::Read;
+    let out=child.stdout.take().map(|mut p|std::thread::spawn(move||{let mut b=Vec::new();let _=p.read_to_end(&mut b);b}));
+    let err=child.stderr.take().map(|mut p|std::thread::spawn(move||{let mut b=Vec::new();let _=p.read_to_end(&mut b);b}));
+    let start=Instant::now();
+    loop {match child.try_wait(){Ok(Some(status))=>{let o=out.and_then(|t|t.join().ok()).unwrap_or_default();let e=err.and_then(|t|t.join().ok()).unwrap_or_default();return format!("UIA {status}\n{}\n{}",String::from_utf8_lossy(&o),String::from_utf8_lossy(&e));},Ok(None) if start.elapsed()<Duration::from_secs(15)=>std::thread::sleep(Duration::from_millis(50)),_=>{let _=child.kill();let _=child.wait();return "UIA : délai dépassé ou erreur processus".into();}}}
+}
+#[cfg(not(windows))]
+fn run_uia(_:isize,_:&str,_:bool)->String{"Windows requis".into()}
