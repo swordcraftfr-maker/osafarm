@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Invocation : reconnaissance du dégradé vert de déplacement, mesuré sur une capture réelle et retrouvé dans le journal avant le premier sort, en plus du sol clair. Les exclusions du centre occupé et de l’aperçu déjà bleu restent inchangées.
 - Invocation : de petites irrégularités de sol au bord d’un losange ne suffisent plus à le rejeter. Le cœur doit rester entièrement libre, au moins 94 % du sol inspecté est exigé, et un aperçu déjà bleu dans l’image de référence ne déclenche jamais de clic. Le journal précise le taux de sol, les défauts au cœur, le bleu préalable et la couleur centrale.
 - Invocation : détection d'un aperçu valide à partir de 180 ms, sans attendre systématiquement 800 ms. Sans cible confirmée, les captures suivantes sont évaluées jusqu'à 900 ms avant de passer au sort suivant ; le journal indique le délai et n'annonce pas une invocation réussie au seul envoi du clic.
 - Placement : le journal sépare l'envoi F1, l'apparition d'un tour actif stable et un placement toujours visible après la troisième tentative. La cadence et le plafond existants sont conservés ; la transition visuelle ne prouve pas à elle seule que le jeu a traité la touche.

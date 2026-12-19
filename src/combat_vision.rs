@@ -33,6 +33,10 @@ const ZONE_BLUE_GREEN_GAP: i16 = 50;
 const FLOOR_RGB: [(u8, u8); 3] = [(194, 237), (215, 252), (204, 244)];
 const FLOOR_GREEN_RED_GAP: (u8, u8) = (9, 28);
 const FLOOR_GREEN_BLUE_GAP: (u8, u8) = (4, 19);
+// The green movement overlay has a gradient, measured on a real screenshot.
+const TACTICAL_FLOOR_RGB: [(u8, u8); 3] = [(40, 108), (160, 199), (12, 91)];
+const TACTICAL_FLOOR_GREEN_RED_GAP: (u8, u8) = (88, 128);
+const TACTICAL_FLOOR_RED_BLUE_GAP: (u8, u8) = (14, 33);
 const TILE_ASPECT: (f32, f32) = (1.8, 2.2);
 const TILE_MIN_FILL: f32 = 0.42;
 // Fractions of the painted diamond's width, inferred from the reference.
@@ -305,9 +309,12 @@ fn blue(c: Color32) -> bool {
 }
 
 fn floor(c: Color32) -> bool {
-    matches_rgb(c, FLOOR_RGB)
+    (matches_rgb(c, FLOOR_RGB)
         && between(c.g().saturating_sub(c.r()), FLOOR_GREEN_RED_GAP)
-        && between(c.g().saturating_sub(c.b()), FLOOR_GREEN_BLUE_GAP)
+        && between(c.g().saturating_sub(c.b()), FLOOR_GREEN_BLUE_GAP))
+        || (matches_rgb(c, TACTICAL_FLOOR_RGB)
+            && between(c.g().saturating_sub(c.r()), TACTICAL_FLOOR_GREEN_RED_GAP)
+            && between(c.r().saturating_sub(c.b()), TACTICAL_FLOOR_RED_BLUE_GAP))
 }
 
 fn grid_scales([w, h]: [usize; 2], tile: Bounds) -> impl Iterator<Item = f32> {
@@ -640,6 +647,26 @@ pub(crate) mod tests {
         // An obstacle which appears only in the preview still cuts the diamond.
         paint(&mut after, (676, 341, 682, 349), STONE);
         assert_eq!(summon_target(&before, &after), None);
+    }
+
+    #[test]
+    fn selects_measured_green_floor_but_rejects_other_green_and_stale_blue() {
+        let (before, after, free)=blue_only_frames();
+        for shade in [Color32::from_rgb(97,189,80),Color32::from_rgb(101,193,84)] {
+            let mut green=before.clone();
+            let rim=Color32::from_rgb(55,172,28);
+            for (index,p) in green.pixels.iter_mut().enumerate() {
+                if *p==FLOOR {*p=if index%3==0 {rim} else {shade};}
+            }
+            let mut report=String::new();
+            let target=super::summon_target(&green,&after,|s|report=s.to_owned());
+            assert!(free.contains(&target.expect("sol vert mesuré dans le journal")));
+            assert_eq!(report.matches(" eligible]").count(),11);
+            assert!(report.contains("core_misses=") && report.contains("before_blue=0"));
+        }
+        let unrelated=ColorImage::new(before.size,Color32::from_rgb(60,193,85));
+        assert_eq!(summon_target(&unrelated,&after),None);
+        assert_eq!(summon_target(&after,&after),None);
     }
 
     #[test]
