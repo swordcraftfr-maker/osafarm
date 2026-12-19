@@ -33,7 +33,7 @@ pub fn physical_click(_:Option<isize>,_:i32,_:i32)->Result<String,String>{Err("W
 pub type PanelRect=(i32,i32,i32,i32);
 pub const PANEL_RATIO:f64=0.584;
 /// Locate connected dark blue regions, allowing text and icon holes.
-pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
+pub fn character_panel(image:&egui::ColorImage,previous:Option<PanelRect>)->Option<PanelRect>{
  let [w,h]=image.size;let step=4;let (gw,gh)=(w/step,h/step);
  if gw<40||gh<60{return None;}
  let mut mask=vec![false;gw*gh];
@@ -54,7 +54,14 @@ pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
   let ratio=bw as f64/bh as f64;let fill=count as f64/(bw*bh) as f64;
   if !(0.38..=0.85).contains(&ratio)||fill<0.42{continue;}
   let error=(ratio/PANEL_RATIO-1.0).abs();
-  let score=fill*(bw*bh) as f64/(1.0+12.0*(error/0.05).powi(2));
+  let continuity=previous.map_or(1.0,|(x,y,pw,ph)|{
+   let dx=((l*step) as f64+(bw*step) as f64/2.0)-(x as f64+pw as f64/2.0);
+   let dy=((t*step) as f64+(bh*step) as f64/2.0)-(y as f64+ph as f64/2.0);
+   let distance=dx.hypot(dy)/pw.max(1) as f64;
+   let size=((bw*step) as f64/pw.max(1) as f64-1.0).abs();
+   1.0+3.0/(1.0+distance*distance*4.0+size*size*8.0)
+  });
+  let score=continuity*fill*(bw*bh) as f64/(1.0+6.0*(error/0.05).powi(2));
   if score>best_score{
    best_score=score;
    // Fit inside the candidate: never extend into unrelated scenery.
@@ -62,6 +69,21 @@ pub fn character_panel(image:&egui::ColorImage)->Option<PanelRect>{
    let fh=(fw as f64/PANEL_RATIO).round() as i32;
    let x=(l*step) as i32+((bw*step) as i32-fw)/2;
    let y=(t*step) as i32+((bh*step) as i32-fh)/2;
+   // Refine the position by comparing contrast across the four estimated edges.
+   let mut edge_best=(0.0_f64,x,y);
+   let contrast=|ax:i32,ay:i32,bx:i32,by:i32|->f64{
+    if ax<0||ay<0||bx<0||by<0||ax>=w as i32||bx>=w as i32||ay>=h as i32||by>=h as i32{return 0.0;}
+    let a=image.pixels[ay as usize*w+ax as usize];let b=image.pixels[by as usize*w+bx as usize];
+    (a.r().abs_diff(b.r()) as f64+a.g().abs_diff(b.g()) as f64+a.b().abs_diff(b.b()) as f64).min(120.0)
+   };
+   for dy in (-12..=12).step_by(4){for dx in (-12..=12).step_by(4){
+    let (xx,yy)=(x+dx,y+dy);if xx<0||yy<0||xx+fw>w as i32||yy+fh>h as i32{continue;}
+    let mut edge=0.0;
+    for k in 1..10{let px=xx+fw*k/10;let py=yy+fh*k/10;edge+=contrast(xx-2,py,xx+2,py)+contrast(xx+fw-2,py,xx+fw+2,py)+contrast(px,yy-2,px,yy+2)+contrast(px,yy+fh-2,px,yy+fh+2);}
+    edge-=2.0*(dx.abs()+dy.abs()) as f64;
+    if edge>edge_best.0{edge_best=(edge,xx,yy);}
+   }}
+   let (_,x,y)=edge_best;
    best=Some((x,y,fw,fh));
   }
  }
