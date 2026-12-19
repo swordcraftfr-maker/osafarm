@@ -256,3 +256,6 @@ Correction de la régression du détecteur de victoire hors combat. Diagnostics 
 
 ## Etat v0.11.9
 Journal persistant par session et processus. Écriture synchrone à chaque changement et toutes les 10 secondes ; erreurs sur stderr. Pas de rotation. Aucun changement de stratégie de combat. Validation Windows requise.
+
+## Etat v0.11.10
+Confirmation textuelle obligatoire avant fermeture automatique. OCR asynchrone, délai minimal cinq secondes après F1. Si F1 manuel ou OCR échoue, récupération manuelle nécessaire. Validation Windows requise.
