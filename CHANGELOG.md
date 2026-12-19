@@ -215,3 +215,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.9.2
 - Refonte du HUD personnage et farming.
+
+## 0.9.3
+- Rendu vectoriel tiny-skia du HUD et centrage des statistiques.
