@@ -66,3 +66,5 @@ Version 0.6.5 : validation manuelle du test I PostMessage, bouton OK renvoyant I
 Version 0.6.6 : bandeau de confirmation clavier persistant sur le jeu jusqu'à réponse ou annulation. Validation Windows à confirmer.
 
 Version 0.6.7 : panneau clavier central interactif, test conditionné au focus du jeu, confirmation et fermeture I, possibilité de continuer sans validation. Compilation Windows à confirmer.
+
+Version 0.6.8 : surveillance continue du focus de la session sélectionnée, pause de la capture et du chronomètre si perte de focus, reprise automatique si pause due au focus. Panneau central récurrent. Validation Windows à confirmer.
