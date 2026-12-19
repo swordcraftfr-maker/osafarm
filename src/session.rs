@@ -134,6 +134,7 @@ impl Session {
     pub fn start(&mut self) {
         if let Some(h)=self.target { if !self.running() { self.worker=Some(Worker::start(h,self.panel_test||self.ocr_requested)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
+    pub fn farm_results(&self)->&[crate::farming::Group]{&self.farm_groups}
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Commande reçue : activez le jeu".into();if !self.running()&&!self.focus_paused{self.start();}}
     fn cancel_farm(&mut self){if self.farm_since.is_some(){if let Some(h)=self.target{self.input.release_groups(h);}}self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_keyboard_prompted=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
@@ -197,12 +198,12 @@ impl Session {
             }else if self.farm_since.is_none()&&self.farm_job.is_none(){
                 self.farm_keyboard_prompted=false;
                 if let Some(h)=self.target {match self.input.show_groups(h){
-                    Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z maintenu : capture dans 2,5 s".into();},
+                    Ok(())=>{self.farm_since=Some(Instant::now());self.farm_notice="Z maintenu : capture dans 350 ms".into();},
                     Err(e)=>{self.farm_requested=false;self.farm_notice=e;}
                 }}
             }
         }
-        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(2500)){
+        if self.farm_since.is_some_and(|t|t.elapsed()>Duration::from_millis(350)){
             self.farm_since=None;
             if let Some(h)=self.target{let captured=if crate::input::game_active(h){vision::capture(Some(h))}else{Err("Jeu inactif".into())};self.input.release_groups(h);let(tx,rx)=std::sync::mpsc::channel();self.farm_job=Some(rx);std::thread::spawn(move||{let _=tx.send(captured.and_then(|image|crate::farming::scan(&image)));});}
         }
