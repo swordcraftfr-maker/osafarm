@@ -1,4 +1,4 @@
-# OsaFarm 0.5.9
+# OsaFarm 0.6.0
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -50,3 +50,5 @@ Version 0.5.8 : interface diagnostic en cartes, état cible, progression du dél
 Correctif v0.5.8 : compilation Windows réussie selon utilisateur ; type f32 explicite pour supprimer l'avertissement de compatibilité future. Recompilation à confirmer.
 
 Version 0.5.9 : tests clavier I restaurés et exploration UI Automation via Windows PowerShell, invocation explicite par nom unique, worker avec délai maximal 15 s. Aucun focus demandé. F8 ne peut annuler une invocation UIA déjà lancée. Compilation et tests à confirmer.
+
+Version 0.6.0 : profil de raccourcis AZERTY éditable dans Paramètres, 24 sorts, I/Y/Z renseignés, autres touches à confirmer. Configuration en mémoire, non reliée à l'émission clavier. PostMessage I validé par utilisateur en arrière-plan en v0.5.9.
