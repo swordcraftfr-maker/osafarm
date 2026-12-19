@@ -17,6 +17,10 @@ mod platform {
         }
         DefWindowProcW(h,msg,wp,lp)
     }
+    fn rounded(p:&mut tiny_skia::Pixmap,x:f32,y:f32,w:f32,h:f32,r:f32,color:[u8;4]) {
+        let mut b=tiny_skia::PathBuilder::new();b.move_to(x+r,y);b.line_to(x+w-r,y);b.quad_to(x+w,y,x+w,y+r);b.line_to(x+w,y+h-r);b.quad_to(x+w,y+h,x+w-r,y+h);b.line_to(x+r,y+h);b.quad_to(x,y+h,x,y+h-r);b.line_to(x,y+r);b.quad_to(x,y,x+r,y);b.close();
+        if let Some(path)=b.finish(){let mut paint=tiny_skia::Paint::default();paint.set_color_rgba8(color[0],color[1],color[2],color[3]);p.fill_path(&path,&paint,tiny_skia::FillRule::Winding,tiny_skia::Transform::identity(),None);}
+    }
     unsafe fn present(bar: HWND, i: usize, x:i32,y:i32,w:i32,t:i32,state:State,seconds:u64,notice:Option<&str>,panel:Option<(u8,bool)>,stats:Option<&str>) -> bool {
         let dc=CreateCompatibleDC(std::ptr::null_mut());
         if dc.is_null() { return false; }
@@ -32,13 +36,20 @@ mod platform {
         let old=SelectObject(dc,bitmap);
         let pixels=std::slice::from_raw_parts_mut(bits as *mut u32,(w as usize)*(t as usize));
         pixels.fill(match i {16=>0xff253244,17=>0xff48d9b0,15=>0xff101720,11..=14=>0xffffa52e,8=>0xff202936,9=>if panel.is_some_and(|(p,a)|p==2 || (p==0 && a)){0xff186957}else{0xff35404d},10=>0xff35404d,4=>0xff10151f,6=>0xff644d23,7=>0,5=>if state==State::Running {0xff644d23} else {0xff186957},_=>match state {State::Running=>0xff48d9b0,State::Paused=>0xfff5be5a,State::Stopped=>0xff8995a3}});
+        if (15..=17).contains(&i) {
+            if let Some(mut surface)=tiny_skia::Pixmap::new(w as u32,t as u32){
+                let bg=if i==15{[16,23,32,255]}else if i==16{[37,50,68,255]}else{[72,217,176,255]};
+                rounded(&mut surface,0.0,0.0,w as f32,t as f32,10.0,bg);
+                if i==15 {for n in 0..6{rounded(&mut surface,10.0+(n%3) as f32*98.0,48.0+(n/3) as f32*78.0,92.0,72.0,9.0,[28,38,51,255]);}rounded(&mut surface,8.0,207.0,296.0,76.0,9.0,[28,38,51,255]);}
+                for (dst,src) in pixels.iter_mut().zip(surface.data().chunks_exact(4)){*dst=u32::from_le_bytes([src[2],src[1],src[0],src[3]]);}
+            }
+        }
         if i==15 {
             let parts:Vec<&str>=stats.unwrap_or("").split('|').collect();
             let labels=["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"];
             let colors=[0xffef5264,0xffc5a35b,0xffff9848,0xff65caff,0xff8bc76c,0xffb090ed];
             let mut values=Vec::new();for line in parts.iter().skip(1).take(3){for v in line.split_whitespace().skip(1).step_by(2){values.push(v);}}
             for n in 0..6 {let xx=10+(n%3) as i32*98;let yy=48+(n/3) as i32*78;
-                for py in yy..yy+72 {for px in xx..xx+92 {let dx=(xx+7-px).max(px-(xx+84)).max(0);let dy=(yy+7-py).max(py-(yy+64)).max(0);if dx*dx+dy*dy<=49{pixels[(py*w+px) as usize]=0xff1c2633;}}}
                 // Original elemental line icons, antialiased by 4x coverage.
                 let paths: &[&[(i32,i32)]] = &[&[(12,21),(3,12),(2,8),(4,4),(8,3),(12,7),(16,3),(20,4),(22,8),(21,12),(12,21)],&[(2,21),(10,4),(22,21),(2,21),(-1,-1),(7,10),(10,13),(13,9)],&[(12,2),(13,8),(17,5),(21,13),(20,18),(16,22),(8,22),(4,18),(3,13),(8,7),(8,13),(12,9),(12,2),(-1,-1),(12,21),(9,17),(12,13),(15,17),(12,21)],&[(12,2),(5,11),(3,15),(4,19),(8,22),(16,22),(20,19),(21,15),(19,11),(12,2),(-1,-1),(7,15),(7,18),(10,19)],&[(2,8),(15,8),(18,7),(19,5),(18,3),(15,3),(13,5),(-1,-1),(2,12),(20,12),(22,14),(21,16),(18,16),(-1,-1),(2,16),(11,16),(14,18),(13,21),(10,21)],&[(12,5),(9,2),(5,3),(4,6),(2,9),(3,13),(2,16),(5,20),(9,21),(12,18),(15,21),(19,20),(22,16),(21,13),(22,9),(20,6),(19,3),(15,2),(12,5),(12,18),(-1,-1),(5,7),(8,8),(8,12),(5,14),(-1,-1),(19,7),(16,8),(16,12),(19,14),(-1,-1),(8,16),(12,14),(16,16)]];
                 GdiFlush();
@@ -54,14 +65,14 @@ mod platform {
                 }}
             }
             SetBkMode(dc,TRANSPARENT as i32);
-            let font=CreateFontW(-17,0,0,0,600,0,0,0,1,0,0,0,0,std::ptr::null());
+            let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-15,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());
             let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};
             SetTextColor(dc,0x00ffffff);let name:Vec<u16>=parts.first().copied().unwrap_or("Personnage").encode_utf16().take(19).collect();TextOutW(dc,12,10,name.as_ptr(),name.len() as i32);
             for n in 0..6 {let xx=10+(n%3) as i32*98;let yy=48+(n/3) as i32*78;
-                SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();TextOutW(dc,xx+5,yy+49,label.as_ptr(),label.len() as i32);
-                SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();TextOutW(dc,xx+30,yy+29,value.as_ptr(),value.len() as i32);
+                SetTextColor(dc,0x00b8b8b8);let label:Vec<u16>=labels[n].encode_utf16().collect();let mut rect=RECT{left:xx,top:yy+49,right:xx+92,bottom:yy+70};DrawTextW(dc,label.as_ptr(),label.len() as i32,&mut rect,DT_CENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+                SetTextColor(dc,0x00ffffff);let value:Vec<u16>=values.get(n).copied().unwrap_or("?").encode_utf16().collect();let mut rect=RECT{left:xx,top:yy+29,right:xx+92,bottom:yy+49};DrawTextW(dc,value.as_ptr(),value.len() as i32,&mut rect,DT_CENTER|DT_SINGLELINE);
             }
-            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="COMBAT AUTOMATIQUE".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().take(43).collect();TextOutW(dc,12,238,msg.as_ptr(),msg.len() as i32);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}
+            SetTextColor(dc,0x00b0d948);let heading:Vec<u16>="COMBAT AUTOMATIQUE".encode_utf16().collect();TextOutW(dc,12,212,heading.as_ptr(),heading.len() as i32);SetTextColor(dc,0x00b8b8b8);let msg:Vec<u16>=parts.get(4).copied().unwrap_or("En attente").encode_utf16().take(43).collect();TextOutW(dc,12,238,msg.as_ptr(),msg.len() as i32);let keyboard:Vec<u16>=parts.get(5).copied().unwrap_or("Clavier non validé").encode_utf16().collect();TextOutW(dc,12,260,keyboard.as_ptr(),keyboard.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){if *p!=0{*p|=0xff000000;}}
         }
         if i==16 || i==17 {SetBkMode(dc,TRANSPARENT as i32);SetTextColor(dc,if i==17{0x001e2510}else{0x00ffffff});let face:Vec<u16>="Segoe UI".encode_utf16().chain(Some(0)).collect();let font=CreateFontW(-14,0,0,0,600,0,0,0,1,0,0,4,0,face.as_ptr());let oldfont=if !font.is_null(){SelectObject(dc,font)}else{std::ptr::null_mut()};let text:Vec<u16>=(if i==17 {if stats.is_some_and(|s|s.ends_with("|1")){"Annuler le combat auto"}else{"Lancer le combat auto"}}else{"Actualiser"}).encode_utf16().collect();TextOutW(dc,if i==17{72}else{15},if i==17{10}else{5},text.as_ptr(),text.len() as i32);if !font.is_null(){SelectObject(dc,oldfont);DeleteObject(font);}GdiFlush();for p in pixels.iter_mut(){*p|=0xff000000;}}
         if i==5 {
