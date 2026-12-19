@@ -48,7 +48,7 @@ impl Profile {
   });
   let query=self.search.to_lowercase();
   let tab=self.tab;
-  egui::ScrollArea::vertical().id_salt("game_shortcuts").show(ui,|ui|{
+  egui::ScrollArea::vertical().auto_shrink([false,false]).id_salt("game_shortcuts").show(ui,|ui|{
    for (title,indices,category) in [
     ("Interface du jeu",vec![0,6,7,8,9,10,11,12,13,14,15,16,17,18,19,26],1),
     ("Combat et observation",vec![1,2,3,4,5,20,21,22,23,24,25],2),
@@ -60,22 +60,30 @@ impl Profile {
     if visible.is_empty(){continue;}
     ui.add_space(12.0);
     ui.heading(title);
-    let columns=if category==3 {(ui.available_width()/110.0).floor().clamp(1.0,12.0) as usize}else{(ui.available_width()/260.0).floor().clamp(1.0,4.0) as usize};
-    let width=((ui.available_width()-(columns.saturating_sub(1) as f32)*10.0)/columns as f32-24.0).max(65.0);
+    let available=ui.available_width();
+    let gap=ui.spacing().item_spacing.x;
+    let minimum=if category==3 {130.0}else{240.0};
+    let columns=((available+gap)/(minimum+gap)).floor().clamp(1.0,if category==3 {12.0}else{4.0}) as usize;
+    let outer=((available-gap*(columns-1) as f32)/columns as f32).floor().max(1.0);
     for chunk in visible.chunks(columns){
      ui.horizontal_top(|ui|{
       for &i in chunk {
        let row=&mut self.rows[i];
        ui.push_id(i,|ui|{
-        frame().show(ui,|ui|{
-         ui.set_width(width);
-         ui.set_min_height(if category==3 {86.0}else{100.0});
-         ui.label(egui::RichText::new(&row.label).strong());
-         let configured=!row.key.trim().is_empty();
-         ui.add(egui::TextEdit::singleline(&mut row.key).desired_width(width).hint_text("À définir").font(egui::TextStyle::Heading));
-         if row.label=="Interactions" {row.hold=true;ui.label(egui::RichText::new("Maintien obligatoire").color(egui::Color32::from_rgb(245,190,90)));}
-         else if category!=3 {ui.checkbox(&mut row.hold,"Maintenir");}
-         else {ui.small(if configured {"Appui"}else{"Non configuré"});}
+        ui.allocate_ui_with_layout(egui::vec2(outer,if category==3 {90.0}else{112.0}),egui::Layout::top_down(egui::Align::Min),|ui|{
+         ui.set_max_width(outer);
+         frame().show(ui,|ui|{
+          let width=(outer-24.0).max(1.0);
+          ui.set_width(width);
+          ui.set_max_width(width);
+          ui.set_min_height(if category==3 {65.0}else{88.0});
+          ui.add(egui::Label::new(egui::RichText::new(&row.label).strong()).wrap());
+          let configured=!row.key.trim().is_empty();
+          ui.add_sized([width,26.0],egui::TextEdit::singleline(&mut row.key).hint_text("À définir").font(egui::TextStyle::Body));
+          if row.label=="Interactions" {row.hold=true;ui.label(egui::RichText::new("Maintien obligatoire").color(egui::Color32::from_rgb(245,190,90)));}
+          else if category!=3 {ui.checkbox(&mut row.hold,"Maintenir");}
+          else {ui.small(if configured {"Appui"}else{"Non configuré"});}
+         });
         });
        });
       }
