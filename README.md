@@ -86,3 +86,5 @@ Version 0.7.5 : verrouillage des dimensions après cinq observations concordante
 Version 0.7.6 : suppression du verrouillage permanent, retour au suivi v0.7.4 avec limitation des agrandissements brusques. Validation Windows requise.
 
 Version 0.7.7 : notation des candidats selon le ratio 0,584 et ajustement intérieur à proportions constantes. Validation Windows requise.
+
+Version 0.7.8 : période cible 16 ms en test vision, actualisation overlay après réception du dernier échantillon, seuil de déplacement 2 px. Fréquence réelle à mesurer sous Windows.
