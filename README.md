@@ -64,3 +64,5 @@ Version 0.6.4 : résolution du destinataire clavier Chromium sans ciblage préal
 Version 0.6.5 : validation manuelle du test I PostMessage, bouton OK renvoyant I au même HWND pour fermer l'inventaire. Validation par session en mémoire, invalidation si cible indisponible. Compilation à confirmer.
 
 Version 0.6.6 : bandeau de confirmation clavier persistant sur le jeu jusqu'à réponse ou annulation. Validation Windows à confirmer.
+
+Version 0.6.7 : panneau clavier central interactif, test conditionné au focus du jeu, confirmation et fermeture I, possibilité de continuer sans validation. Compilation Windows à confirmer.
