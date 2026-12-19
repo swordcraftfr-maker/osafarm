@@ -194,3 +194,6 @@ Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le 
 
 ## 0.8.7
 - Remplacement des pictogrammes Force, Agilité et Sagesse.
+
+## 0.8.8
+- Test OCR partagé et seconde lecture des chiffres isolés.
