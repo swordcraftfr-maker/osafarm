@@ -127,3 +127,6 @@ Régression signalée en v0.7.5 ; suppression du rejet par taille verrouillée. 
 
 ## Etat v0.7.7
 Ratio de référence 0,584 ; pénalité progressive autour de 5 %, sans nouveau rejet strict. Rectangle inscrit dans la composante détectée, croissance proportionnelle. Les bordures réelles ne sont pas encore reconnues indépendamment.
+
+## Etat v0.7.8
+Capture et UI visent environ 60 Hz en test actif ; 30 Hz capture et 10 Hz UI hors test. DwmFlush et temps de calcul peuvent limiter la fréquence réelle.
