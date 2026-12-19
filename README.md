@@ -164,3 +164,5 @@ Version 0.11.2 : reconnaissance expérimentale du placement par couleurs des cas
 Version 0.11.3 : autorisation d’engagement persistante pendant le combat ; OFF suspend les actions. Reprise après combat en attente d’un détecteur de fin fiable.
 
 Version 0.11.4 : validation clavier avant engagement ; aucun dialogue clavier pendant le combat verrouillé. F1 manuel si validation perdue.
+
+Version 0.11.5 : détection expérimentale du résultat doré, Échap unique et reprise après disparition confirmée et présence de candidats.
