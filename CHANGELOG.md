@@ -2,6 +2,7 @@
 
 ## Non publié (sur 0.12.4)
 
+- Invocation : sur le dégradé vert, compare directement l’évolution des couleurs de la case entre les captures, même si la teinte initiale ne correspond pas à une palette. Cœur cohérent et deux voisins de grille exigés.
 - Invocation : le vert de déplacement observé sur le sol olive est accepté avant le ciblage. Un aperçu déjà bleu reste exclu ; l’envoi du clic ne change pas.
 - Invocation : recherche par ressemblance du losange et comparaison avant/après. Un sol hors palette est admissible si le cœur est homogène et si deux cases voisines ont une teinte de sol proche. Le bleu de placement et l’envoi du clic ne changent pas.
 - Invocation : reconnaissance du bleu atténué et du sol olive mesurés dans une autre zone. Les contrôles de grille, de cœur libre et d’aperçu préexistant restent exigés ; la palette du placement ne change pas.

@@ -46,6 +46,8 @@ Le ciblage recherche un losange devenu bleu après le sort, sans exiger une tein
 
 Les entrées de version ci-dessous sont historiques. La vérification du comportement réel sur Windows 10/11 reste à faire pour les correctifs non publiés.
 
+Sur le dégradé vert, le ciblage reconnaît aussi la transition vers le bleu en comparant les pixels correspondants. Le journal indique `transition` et `transition_core_misses` si la case est écartée.
+
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
 
 ## Sessions

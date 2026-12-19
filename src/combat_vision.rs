@@ -332,6 +332,17 @@ fn color_distance(a:Color32,b:Color32)->u8 {
     a.r().abs_diff(b.r()).max(a.g().abs_diff(b.g())).max(a.b().abs_diff(b.b()))
 }
 
+fn olive_movement_transition(before: Color32, after: Color32) -> bool {
+    // Live centers: (89,173,33) -> (89,100,128), and the same offsets
+    // on the brighter tile. Compare paired pixels, not the absolute gradient.
+    let dr = i16::from(after.r()) - i16::from(before.r());
+    let dg = i16::from(before.g()) - i16::from(after.g());
+    let db = i16::from(after.b()) - i16::from(before.b());
+    before.g() > before.r() && before.r() > before.b()
+        && dr.abs() <= 24 && between(dg, (46, 100)) && between(db, (68, 122))
+        && resembles_summon_blue(after)
+}
+
 fn floor(c: Color32) -> bool {
     (matches_rgb(c, FLOOR_RGB)
         && between(c.g().saturating_sub(c.r()), FLOOR_GREEN_RED_GAP)
@@ -404,6 +415,7 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
     let center=center_color(before,tile);
     let (mut floor_pixels,mut inspected,mut core_misses,mut prior_blue,mut preview_misses)=(0,0,0,0,0);
     let (mut similar,mut irregular_core,mut preview_area,mut preview_core_misses)=(0,0,0,0);
+    let (mut transition_pixels, mut transition_core_misses) = (0, 0);
     for y in tile.top..=tile.bottom {
         for x in tile.left..=tile.right {
             let radius = (x as f32 - cx).abs() / rx + (y as f32 - cy).abs() / ry;
@@ -417,6 +429,9 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
                 let close=color_distance(center,before.pixels[p])<=12;
                 similar+=usize::from(close);
                 irregular_core+=usize::from(radius<=FLOOR_CORE && !close);
+                let transition = olive_movement_transition(before.pixels[p], after.pixels[p]);
+                transition_pixels += usize::from(transition);
+                transition_core_misses += usize::from(radius <= FLOOR_CORE && !transition);
             }
             if radius <= TILE_INTERIOR {
                 preview_area+=1;
@@ -436,8 +451,11 @@ fn free_diamond(before: &ColorImage, after: &ColorImage, tile: Bounds, neighbors
         neighbors.iter().filter(|&&other|color_distance(center,center_color(before,other))<=14).count()
     } else {0};
     let like_floor=votes>=2 && irregular_core==0 && similar*100>=inspected*FLOOR_MIN_PERCENT;
-    if prior_blue>0 || (!known_floor && !like_floor) {
-        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} center_rgb={},{},{}",center.r(),center.g(),center.b()));
+    let transition_floor = neighbors.len() >= 2 && transition_core_misses == 0
+        && transition_pixels * 100 >= inspected * FLOOR_MIN_PERCENT;
+    if prior_blue>0 || (!known_floor && !like_floor && !transition_floor) {
+        let target = center_color(after, tile);
+        return Err(format!("before_not_floor floor={floor_pixels}/{inspected} core_misses={core_misses} before_blue={prior_blue} similar={similar}/{inspected} core_irregular={irregular_core} neighbors={votes} transition={transition_pixels}/{inspected} transition_core_misses={transition_core_misses} center_rgb={},{},{} after_rgb={},{},{}",center.r(),center.g(),center.b(),target.r(),target.g(),target.b()));
     }
     if preview_core_misses>0 || preview_misses*100>preview_area*4 {
         return Err(format!("after_not_blue misses={preview_misses}/{preview_area} core_misses={preview_core_misses}"));
@@ -718,6 +736,29 @@ pub(crate) mod tests {
         let mut isolated=before.clone();
         diamond(&mut isolated,(671,344),27,13,tinted);
         assert_eq!(summon_target(&before,&isolated),None);
+    }
+
+    #[test]
+    fn uses_paired_transition_on_a_gradient_outside_the_floor_palette() {
+        let (mut before, mut after, free) = blue_only_frames();
+        let w = before.size[0];
+        for (i, (a, b)) in before.pixels.iter_mut().zip(after.pixels.iter_mut()).enumerate() {
+            let v = ((i % w) % 35) as u8;
+            if *a == FLOOR {
+                *a = Color32::from_rgb(52 + v, 125 + v, 10 + v);
+                assert!(!floor(*a));
+            }
+            if *b != FLOOR && *b != *a {
+                *b = Color32::from_rgb(61 + v, 68 + v, 115 + v);
+            } else {
+                *b = *a;
+            }
+        }
+        let mut report = String::new();
+        assert!(super::summon_target(&before, &after, |s| report = s.to_owned())
+            .is_some_and(|p| free.contains(&p)));
+        assert!(report.contains("transition_core_misses="));
+        assert_eq!(summon_target(&after, &after), None);
     }
 
     #[test]
