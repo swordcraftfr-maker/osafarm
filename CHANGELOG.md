@@ -77,3 +77,7 @@
 - Rendu visuel confirme par utilisateur.
 
 Correctif v0.3.4 : erreur E0502 signalee sous Windows, corrigee en detachant le libelle de la liste des fenetres. Recompilation a confirmer.
+
+## 0.5.4
+- Modes premier plan, arrière-plan strict et activation temporaire.
+- Recherche des descendants HWND sans dépendre de la fenêtre au premier plan.
