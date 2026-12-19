@@ -427,6 +427,10 @@ pub fn game_active(_:isize)->bool{false}
 impl Diagnostic {
  pub fn show_groups(&self,h:isize)->Result<(),String>{let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;group_key(h,w,true)}
  pub fn release_groups(&self,h:isize){if let Some((_,w))=self.keyboard_valid.filter(|(root,_)|*root==h){let _=group_key(h,w,false);}}
+ pub fn ready_combat(&self,h:isize)->Result<(),String>{
+  let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez le clavier avec I")?;
+  character_key(h,w,0x70)
+ }
  pub fn open_character(&self,h:isize)->Result<(),String>{
   let (_,w)=self.keyboard_valid.filter(|(root,_)|*root==h).ok_or("Validez d'abord le clavier avec I")?;
   character_key(h,w,0x43)
