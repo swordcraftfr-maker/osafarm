@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1
+
+- Détection des groupes de monstres de dos, ombragés ou partiellement masqués. Récupération du haut gauche pour les silhouettes alignées, dédoublonnage et priorité aux cibles dégagées.
+- Engagement automatique et test manuel avec la méthode de clic sélectionnée. Affichage de la cible et journalisation de la méthode. Expiration du clic manuel après cinq secondes.
+- Après un échec, priorité à un candidat éloigné du premier. Tests de détection à quatre résolutions et de sécurité des clics.
+
 ## 0.13.0
 
 - Cinq rubriques et résumé des invocations sur le tableau de bord. Noms, priorités, objectifs par combat, estimation après clic, confirmation manuelle et compte restant.

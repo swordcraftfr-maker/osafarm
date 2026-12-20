@@ -348,7 +348,7 @@ pub struct Session {
     dialog:result::Dialog,
     last_end:String,
     placement_frames:u8,
-    monster_click:bool,
+    monster_click:Option<Instant>,
     pub farm_manual:bool,
     farm_manual_boxes:Vec<crate::farming::Group>,
     farm_manual_at:Option<Instant>,
@@ -390,7 +390,7 @@ impl Session {
         plan:plan::Plan::new(id),invocation_order:std::array::from_fn(|slot|slot),spell_snapshot:None,summon_preview:None,diagnostic_before:None,
         decision_capture:None,decision_clear_map:false,send_error:None,block_seen:None,
         engagement_seen:Vec::new(),engagement_tried:Vec::new(),ready_last_sent:None,
-        detector:Detector::default(), physical_combat:false, click_check:None, click_status:String::new(), manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,chat:Default::default(),dialog:Default::default(),last_end:String::new(),in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:false,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
+        detector:Detector::default(), physical_combat:false, click_check:None, click_status:String::new(), manual_paused:false,ready_attempts:0,ready_retry_at:None,invocation_attempted:0,invocation_pending:None,invocation_wait:None,turn_visual_frames:0,turn_visual_active:false,spell_calibrating:false,spell_first:None,spell_key_down:false,spell_icons:Vec::new(),spell_rect:None,invocation_mask:0,map_loading:false,map_stable:0,victory_ocr:None,victory_probe:None,log_last:String::new(),log_at:None,result_seen:false,chat:Default::default(),dialog:Default::default(),last_end:String::new(),in_combat:false,missing_combat_frames:0,engage_at:None,ready_sent:false,placement_frames:0,monster_count:None,engage_armed:false,monster_test:false,monster_click:None,farm_manual:false,farm_manual_boxes:Vec::new(),farm_manual_at:None,farm_groups:Vec::new(),farm_observed:None,farm_requested:false,farm_job:None,farm_since:None,farm_notice:String::new(),ocr_status:String::new(),ocr_job:None,ocr_requested:false,ocr_since:Instant::now(),panel:None, panel_test:false,panel_open_pending:false,panel_message:String::new(), selection_paused:false, input:Default::default(), elapsed:Duration::ZERO, started:None, id, target:None, character:Character::default(), worker:None, outline:Default::default(), status:"Sélectionnez une fenêtre".into(), latency:None, fps:0.0, changed:None }
     }
     pub fn running(&self)->bool { self.worker.is_some() }
     pub fn paused(&self)->bool { self.manual_paused || self.selection_paused }
@@ -439,7 +439,7 @@ impl Session {
         if let Some(h)=self.target { if !self.running() { self.manual_paused=false; self.selection_paused=false; self.worker=Some(Worker::start(h,self.panel_test||self.ocr_requested)); self.started=Some(Instant::now()); self.status="Observation".into(); } }
     }
     pub fn toggle_monsters(&mut self){let enable=!self.monster_test;self.cancel_farm();self.monster_test=enable;self.farm_manual=enable;self.farm_notice=if enable{"Recherche des monstres"}else{"Test arrêté"}.into();}
-    pub fn request_monster_click(&mut self){if self.monster_test{self.monster_click=true;self.farm_notice="Clic unique armé".into();}}
+    pub fn request_monster_click(&mut self){if self.monster_test{self.monster_click=Some(Instant::now()+Duration::from_secs(5));self.farm_notice="Clic unique armé pendant 5 s".into();}}
     pub fn toggle_farm_manual(&mut self){let enable=!self.farm_manual;self.cancel_farm();self.farm_manual=enable;self.farm_notice=if enable{"Maintenez Z manuellement"}else{"Test manuel arrêté"}.into();}
     pub fn farm_results(&self)->&[crate::farming::Group]{&self.farm_groups}
     pub fn farm_status(&self)->&str {if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice}}
@@ -492,7 +492,7 @@ impl Session {
             });
             if self.engage_armed { ui.small("Désarme l’engagement pour changer de méthode."); }
             if self.physical_combat {
-                ui.label("Garde le jeu au premier plan. Le curseur de la session Windows se déplace et reste sur la cible. F8 pour arrêter.");
+                ui.label("Engagement et combat · garde le jeu au premier plan. Le curseur de la session Windows se déplace et reste sur la cible. F8 pour arrêter.");
             } else {
                 ui.small("Le client peut ignorer les messages Windows. En VM, essaie la souris physique.");
             }
@@ -788,7 +788,7 @@ impl Session {
     pub fn toggle_farm(&mut self){if self.farm_requested{self.cancel_farm();self.farm_notice="Analyse annulée".into();return;}if self.target.is_none(){self.farm_notice="Sélectionnez le jeu".into();return;}self.farm_requested=true;self.farm_notice="Analyse demandée".into();if !self.running()&&!self.selection_paused{self.start();}}
     fn cancel_farm(&mut self){
         if self.click_check.take().is_some() { self.click_status = "Vérification du clic interrompue".into(); }
-        self.reset_engagement_attempts();self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=false;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
+        self.reset_engagement_attempts();self.missing_combat_frames=0;self.turn_visual_frames=0;self.turn_visual_active=false;self.placement_frames=0;self.invocation_pending=None;self.invocation_wait=None;self.map_loading=false;self.map_stable=0;self.victory_ocr=None;self.engage_armed=false;self.monster_test=false;self.monster_click=None;self.farm_manual=false;self.farm_manual_boxes.clear();self.farm_manual_at=None;let _=self.release_group_key();self.farm_groups.clear();self.farm_observed=None;self.farm_requested=false;self.farm_job=None;self.farm_since=None;self.farm_notice.clear();}
     fn cancel_panel(&mut self){
         if self.ocr_busy(){self.ocr_status="Lecture annulée".into();}
         self.ocr_job=None;self.ocr_requested=false;self.panel_test=false;self.panel_open_pending=false;self.panel=None;
@@ -837,7 +837,7 @@ impl Session {
             }}
         }
         let foreground=self.target.is_some_and(crate::input::game_active);
-        if !selected {self.monster_click=false;self.spell_first=None;self.spell_snapshot=None;self.summon_preview=None;self.diagnostic_before=None;}
+        if !selected {self.monster_click=None;self.spell_first=None;self.spell_snapshot=None;self.summon_preview=None;self.diagnostic_before=None;}
         if !selected { self.victory_ocr=None;self.missing_combat_frames=0; }
         if !selected && self.running() {
             if let Some(start)=self.started.take(){self.elapsed+=start.elapsed();}
@@ -930,11 +930,12 @@ impl Session {
         }
         let reason=self.block_reason();
         let reason_text=reason.as_ref().map(BlockReason::message);
+        let show_search=matches!(reason,Some(BlockReason::NotInCombat)) && !self.farm_notice.is_empty();
         if reason_changed(&mut self.block_seen,reason) {
             self.log_event(&format!("AUTOMATION : {}",reason_text.as_deref().unwrap_or("aucun blocage")));
         }
         let notice=if self.farm_notice.is_empty(){"En attente"}else{&self.farm_notice};
-        let hud=overlay::Hud{notice,block_reason:if self.spell_calibrating || self.click_check.is_some() {None}else{reason_text.as_deref()},monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.in_combat,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
+        let hud=overlay::Hud{notice,block_reason:if show_search || self.spell_calibrating || self.click_check.is_some() {None}else{reason_text.as_deref()},monster_count:self.monster_count,engagement:self.engage_armed,combat_pending:self.in_combat,invocation_mask:self.invocation_mask,calibrating:self.spell_calibrating,icons:&self.spell_icons,spell_rect:self.spell_rect};
         self.outline.update(if selected {self.target} else {None},state,seconds,self.input.notice().as_deref(),if self.spell_calibrating{self.spell_first}else{self.input.marker()},self.input.keyboard_panel(),if self.panel_test && self.running() {self.panel}else{None},hud,self.farm_manual,if self.farm_manual{&self.farm_manual_boxes}else if self.farm_observed.is_some(){&self.farm_groups}else{&[]});
     }
 
@@ -1186,7 +1187,7 @@ impl Session {
                 self.log_event("TRANSITION COMBAT_ENTERED");
                 self.chat.tick(image,false);
             }
-            self.monster_click=false;
+            self.monster_click=None;
             if self.farm_manual && self.monster_test {
                 self.farm_manual_boxes=farming::monster_boxes(image);
                 self.monster_count=Some(self.farm_manual_boxes.len());
@@ -1239,7 +1240,7 @@ impl Session {
         self.dialog.see(point);
         self.engagement_seen.clear();
         self.invocation_pending=None;
-        self.monster_click=false;
+        self.monster_click=None;
         if point.is_some() && self.dialog.frames < 2 {
             self.farm_notice="Vérification de la fenêtre de résultat".into();
             return false;
@@ -1307,13 +1308,24 @@ impl Session {
     fn engagement_frame(&mut self, h:isize, image:&eframe::egui::ColorImage,
                         send:&impl Fn(&crate::input::Diagnostic,isize,CombatInput<'_>)->Result<(),String>) {
         use crate::farming;
+        if self.monster_click.is_some_and(|deadline| Instant::now() >= deadline) {
+            self.monster_click=None;
+            self.farm_notice="Clic unique expiré".into();
+            return;
+        }
+        if self.physical_combat && (self.engage_armed || self.monster_click.is_some())
+            && (!crate::input::game_active(h) || crate::input::combat_mouse_busy()) {
+            self.engagement_seen.clear();
+            self.farm_notice="Engagement VM · active le jeu et relâche les touches et boutons".into();
+            return;
+        }
         if self.farm_manual {
             self.farm_manual_boxes=if self.monster_test {farming::monster_boxes(image)} else {farming::manual_boxes(image)};
             if self.monster_test {self.monster_count=Some(self.farm_manual_boxes.len());}
             self.farm_notice=format!("{} candidats | {}x{}",self.farm_manual_boxes.len(),image.size[0],image.size[1]);
-            if self.monster_test && std::mem::take(&mut self.monster_click) {
+            if self.monster_test && self.monster_click.take().is_some_and(|deadline|Instant::now()<deadline) {
                 if let Some(g)=self.farm_manual_boxes.first() {
-                    self.farm_notice=match self.record_send(crate::input::click_monster(h,g.x,g.y+g.height/2)) {
+                    self.farm_notice=match self.record_send(send(&self.input,h,self.combat_click(g.x,g.y+g.height/2,image.size))) {
                         Ok(_)=>"Clic transmis : vérifiez le combat".into(),Err(_)=>"Clic non transmis".into(),
                     };
                     self.monster_test=false;self.farm_manual=false;self.farm_manual_boxes.clear();
@@ -1342,18 +1354,23 @@ impl Session {
             self.farm_notice="Engagement arrêté après deux essais non confirmés".into();
             return;
         }
-        let candidate=self.engagement_seen.iter().find(|p|seen.iter().any(|q|p.near(*q))
-            && !self.engagement_tried.iter().any(|q|p.near(*q))).copied();
+        // Preserve detector ranking. After a timeout prefer another cluster
+        // over another member standing next to the first target.
+        let candidate=self.engagement_seen.iter().filter(|p|seen.iter().any(|q|p.near(*q))
+            && !self.engagement_tried.iter().any(|q|p.near(*q)))
+            .min_by_key(|p|self.engagement_tried.iter().any(|q|p.size==q.size
+                && p.x.abs_diff(q.x) as usize<=p.size[0]/12
+                && p.y.abs_diff(q.y) as usize<=p.size[0]/12)).copied();
         let Some(p)=candidate else {
             self.farm_notice=if self.engagement_tried.is_empty(){format!("Recherche : {} candidats, attente de confirmation",self.engagement_seen.len())}
                 else {"Clic non confirmé : recherche d’un autre groupe".into()};
             return;
         };
         self.engagement_tried.push(p);
-        let result=send(&self.input,h,CombatInput::Click(p.x,p.y));
-        self.log_event(&format!("ACTION CLICK attempt={} x={} y={} candidates={} result={result:?}",self.engagement_tried.len(),p.x,p.y,self.engagement_seen.len()));
+        let result=send(&self.input,h,self.combat_click(p.x,p.y,p.size));
+        self.log_event(&format!("ACTION CLICK attempt={} x={} y={} candidates={} method={} result={result:?}",self.engagement_tried.len(),p.x,p.y,self.engagement_seen.len(),if self.physical_combat {"SendInput"}else{"PostMessage"}));
         self.farm_notice=match self.record_send(result) {
-            Ok(())=>{self.engage_at=Some(now);"Clic transmis : attente placement".into()},
+            Ok(())=>{self.engage_at=Some(now);format!("{} · cible ({}, {}) · attente du placement",if self.physical_combat {"Souris VM"}else{"PostMessage"},p.x,p.y)},
             Err(_)=>{self.engage_armed=false;"Engagement désactivé : envoi du clic refusé".into()},
         };
     }
@@ -1880,13 +1897,13 @@ mod tests {
         let mut s=Session::new(1);
         s.farm_manual=true;
         s.monster_test=true;
-        s.monster_click=true;
+        s.request_monster_click();
         s.monster_count=Some(3);
         let image=crate::combat_vision::tests::action_frame(false);
         let shortcuts=crate::shortcuts::Profile::default();
         assert!(!s.farm_frame(0,&image,&shortcuts,true,&send_combat_input));
         assert!(s.in_combat);
-        assert!(!s.monster_click);
+        assert!(s.monster_click.is_none());
         assert_eq!(s.monster_count,Some(0));
         s.toggle_engagement();
         assert!(s.engage_armed);
@@ -2475,6 +2492,50 @@ mod tests {
         s.try_engagement(1,vec![pt(500),pt(680),pt(800)],deadline,&send);
         assert!(!s.engage_armed);
         assert_eq!(*sent.borrow(),[501,680]);
+    }
+
+    #[test]
+    fn vm_engagement_uses_frame_size_and_retries_another_cluster_first() {
+        let mut s=Session::new(1);
+        s.physical_combat=true;
+        s.engage_armed=true;
+        let size=[1280,720];
+        let targets=||[400,442,930].map(|x|MonsterPoint{x,y:310,size}).to_vec();
+        let now=Instant::now();
+        let sent=std::cell::RefCell::new(Vec::new());
+        let send=|_:&crate::input::Diagnostic,_:isize,event:CombatInput<'_>|{
+            let CombatInput::Physical(x,310,frame)=event else {panic!("mode physique ignoré")};
+            assert_eq!(frame,size);
+            sent.borrow_mut().push(x);
+            Ok(())
+        };
+        s.try_engagement(1,targets(),now,&send);
+        assert!(sent.borrow().is_empty());
+        s.try_engagement(1,targets(),now,&send);
+        s.try_engagement(1,targets(),now+ENGAGEMENT_TIMEOUT,&send);
+        assert_eq!(*sent.borrow(),[400,930]);
+    }
+
+    #[test]
+    fn vm_engagement_drops_stale_candidates_without_focus() {
+        let mut s=Session::new(1);
+        s.physical_combat=true;
+        s.engage_armed=true;
+        s.engagement_seen.push(MonsterPoint{x:400,y:310,size:[1280,720]});
+        s.engagement_frame(0,&Default::default(),&|_,_,_|panic!("clic hors focus"));
+        assert!(s.engagement_seen.is_empty());
+        assert!(s.engagement_tried.is_empty());
+        assert!(s.engage_armed);
+    }
+
+    #[test]
+    fn expired_manual_click_is_not_replayed_when_focus_returns(){
+        let mut s=Session::new(1);
+        s.toggle_monsters();
+        s.monster_click=Some(Instant::now()-Duration::from_secs(1));
+        s.engagement_frame(1,&Default::default(),&|_,_,_|panic!("clic périmé"));
+        assert!(s.monster_click.is_none());
+        assert!(s.farm_status().contains("expiré"));
     }
 
     #[test]

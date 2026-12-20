@@ -1,9 +1,17 @@
-# OsaFarm 0.13.0
+# OsaFarm 0.13.1
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
 ## Installation
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
+
+## Détecter et engager les monstres
+
+1. Dans **Vision & OCR → Détecter les monstres**, vérifie les rectangles sur la carte. **Tester un clic unique** vise le premier candidat. La demande expire au bout de cinq secondes. Quitte le diagnostic avant de lancer la recherche automatique.
+2. Si le jeu ignore les messages Windows, sélectionne **Combat → Clics de combat → Souris physique · VM** avec l’engagement désarmé. Cette option déplace aussi la souris pour engager les monstres. Remets le jeu au premier plan et relâche Ctrl et les boutons de souris. F8 désarme.
+3. Démarre la session, arme l’engagement et relâche Ctrl. Le bandeau indique le nombre de silhouettes, la cible et la méthode. Dans `osafarm-events.log`, `ACTION CLICK` indique l’envoi. `ENGAGEMENT CONFIRMED` signale une entrée en combat observée.
+
+Le détecteur privilégie les silhouettes bien dégagées qui ont un voisin sur la grille. Il compare le bord et le centre à plusieurs tailles, y compris en haut à gauche. Le filtre de couleur historique reste disponible pour les silhouettes isolées hors de cette zone. Une créature cachée par le décor peut manquer. OsaFarm ne recherche pas de chemin vers une autre carte quand aucun groupe n’est visible.
 
 ## Préparer les invocations
 
@@ -29,7 +37,7 @@ Le bandeau affiche l’état, le temps et le message courant. Maintiens **Ctrl**
 Dans **Combat → Clics de combat**, choisis une méthode avec la fenêtre du jeu sélectionnée et l’engagement désarmé.
 
 - **Messages Windows** reste le choix initial. Le jeu peut ignorer les messages même si Windows les accepte.
-- **Souris physique · VM** utilise SendInput pour le ciblage, PRÊT et la fin de tour lorsqu’un clic est demandé. Utilise une VM dédiée et garde le jeu au premier plan. La souris de cette session se déplace et reste sur la cible. F8 désarme. Le choix est réinitialisé au changement de fenêtre cible. Les touches et l’engagement des monstres conservent leur méthode habituelle.
+- **Souris physique · VM** utilise SendInput pour l’engagement, le ciblage, PRÊT et la fin de tour lorsqu’un clic est demandé. Utilise une VM dédiée et garde le jeu au premier plan. La souris de cette session se déplace et reste sur la cible. F8 désarme. Le choix est réinitialisé au changement de fenêtre cible. Les touches conservent leur méthode habituelle.
 
 Après un clic d’invocation, la première grille exploitable à partir de 1,5 s est contrôlée si le tour est encore actif ou si la grille est visible. Si la même case reste détectée, l’engagement est désarmé. Vérifie le sort en jeu avant de réarmer. Le journal distingue `INVOCATION TARGET` (méthode et retour Windows), `INVOCATION UNCONFIRMED` (case encore visible ou redimensionnement) et `INVOCATION PREVIEW_CHANGED` (grille modifiée, effet inconnu).
 
@@ -48,7 +56,7 @@ Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.13.0)
+## État actuel (0.13.1)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
@@ -59,7 +67,7 @@ Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il v
 
 L’analyse manuelle des groupes attend une carte vérifiée avant d’envoyer Z. Si la carte n’est plus confirmée pendant le maintien, la demande s’arrête et Z n’est pas renvoyé automatiquement.
 
-Sur la carte, l’engagement attend deux captures concordantes avant le premier clic. Si aucun combat n’est confirmé sous 4 s, il cherche un autre groupe stable, sans recliquer au même endroit. Un deuxième clic non confirmé, ou un envoi refusé par Windows, demande un réarmement manuel. Le journal distingue `ACTION CLICK`, `ENGAGEMENT CONFIRMED` et `ENGAGEMENT TIMEOUT`.
+Sur la carte, l’engagement attend deux captures concordantes avant le premier clic. Si aucun combat n’est confirmé sous 4 s, il privilégie un candidat stable plus éloigné du premier, sans recliquer au même endroit. Un deuxième clic non confirmé, ou un envoi refusé par Windows, demande un réarmement manuel. Le journal distingue `ACTION CLICK`, `ENGAGEMENT CONFIRMED` et `ENGAGEMENT TIMEOUT`.
 
 La détection hors combat inclut désormais les petites silhouettes mesurées sur la capture d’Incarnam, même à 2560 px de large. Le nombre affiché reste un nombre de silhouettes candidates, pas un décompte de groupes ; leur stabilité et la confirmation d’engagement sont vérifiées séparément.
 

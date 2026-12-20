@@ -1,3 +1,4 @@
+mod silhouettes;
 use crate::capture_geometry as geo;
 use eframe::egui;
 #[derive(Debug)]
@@ -116,9 +117,21 @@ pub fn monster_boxes(image:&egui::ColorImage)->Vec<Group>{
     center_dark+=usize::from(body(image.pixels[yy*w+xx]));
    }}
    if center_dark<5{continue;}
-  out.push(Group{x:(x+bw/2) as i32,y:y as i32,width:bw as i32,height:bh as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)});
+  out.push(monster_rect(x,y,bw,bh));
  }
- out.sort_by_key(|g|geo::center_distance_key(image.size,g.x as usize,(g.y+g.height/2) as usize));out.truncate(20);out
+ out.sort_by_key(|g|geo::center_distance_key(image.size,g.x as usize,(g.y+g.height/2) as usize));
+ let mut grouped=Vec::new();
+ for b in silhouettes::find(image){
+     out.retain(|g|g.x.abs_diff(b.x as i32)>b.r as u32 || (g.y+g.height/2).abs_diff(b.y as i32)>b.r as u32);
+     grouped.push(monster_rect(b.x-b.r,b.y-b.r,2*b.r,2*b.r));
+ }
+ grouped.extend(out);
+ grouped.truncate(20);
+ grouped
+}
+
+fn monster_rect(x:usize,y:usize,bw:usize,bh:usize)->Group{
+ Group{x:(x+bw/2) as i32,y:y as i32,width:bw as i32,height:bh as i32,level:0,xp:0,raw_level:String::new(),raw_xp:String::new(),xp_proposals:[None;2],original:egui::ColorImage::new([1,1],egui::Color32::BLACK),level_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK),xp_mask:egui::ColorImage::new([1,1],egui::Color32::BLACK)}
 }
 
 pub fn victory_visible(image:&egui::ColorImage)->bool{
