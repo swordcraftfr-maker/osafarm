@@ -118,6 +118,7 @@ impl eframe::App for App {
             ui.label(egui::RichText::new(format!("SESSION {:02}  /  {}",s.id,self.windows.iter().find(|(h,_)|Some(*h)==s.target).map(|(_,t)|t.as_str()).unwrap_or("Aucune fenêtre"))).color(egui::Color32::LIGHT_GRAY));
             if let Some(reason)=s.automation_status(){ui.label(format!("Automatisation : {reason}"));}
             ui.add_space(12.0);
+            egui::ScrollArea::vertical().id_salt(("pages",self.page,s.id)).show(ui,|ui| {
             if self.page==0 || self.page==2 {
                 ui.columns(3,|cols| {
                      ui::metric(&mut cols[0],"État",s.state_label());
@@ -129,23 +130,23 @@ impl eframe::App for App {
                 if let Some(t)=s.changed {ui.label(format!("Dernier changement : {:.1} s",t.elapsed().as_secs_f64()));}
                 ui.separator();
             }
-            if self.page==0 || self.page==1 {
-                ui.heading("Personnage");if ui.add_enabled(s.target.is_some()&&!s.ocr_busy(),egui::Button::new("Actualiser les caractéristiques")).clicked(){s.refresh_character();}ui.label(&s.ocr_status);for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(format!("{label} : {}",s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into())));} 
-                if self.page==1 {
-                    ui.horizontal(|ui| {ui.label("Nom (manuel)");ui.text_edit_singleline(&mut s.character.name);});
-                }
-                ui.columns(3,|cols| {
-                    ui::metric(&mut cols[0],"Nom",if s.character.name.is_empty() {"Inconnu"} else {&s.character.name});
-                    ui::metric(&mut cols[1],"Niveau",&s.character.level.map(|v|v.to_string()).unwrap_or("Inconnu".into()));
-                    ui::metric(&mut cols[2],"XP",&s.character.xp.map(|v|v.to_string()).unwrap_or("Inconnue".into()));
-                });
-                ui.columns(3,|cols| {
-                    ui::metric(&mut cols[0],"PV",&match (s.character.hp,s.character.max_hp) {(Some(a),Some(b))=>format!("{a}/{b}"),_=>"Inconnus".into()});
-                    ui::metric(&mut cols[1],"PA",&s.character.ap.map(|v|v.to_string()).unwrap_or("Inconnus".into()));
-                    ui::metric(&mut cols[2],"PM",&s.character.mp.map(|v|v.to_string()).unwrap_or("Inconnus".into()));
-                });
-                ui.label("Nom et caractéristiques lus par OCR. Niveau, XP, PV, PA et PM restent à intégrer.");
+            if self.page==0 {
+                s.overview_ui(ui);
+            } else if self.page==1 {
+                s.combat_ui(ui,&self.shortcuts);
             } else if self.page==2 {
+                ui.collapsing("Personnage",|ui|{
+                    ui.horizontal(|ui| {ui.label("Nom (manuel)");ui.text_edit_singleline(&mut s.character.name);});
+                    ui.horizontal_wrapped(|ui|{
+                        let c=&s.character;
+                        if let Some(v)=c.level {ui.label(format!("Niveau {v}"));}
+                        if let Some(v)=c.xp {ui.label(format!("{v} XP"));}
+                        if let (Some(v),Some(m))=(c.hp,c.max_hp){ui.label(format!("{v}/{m} PV"));}
+                        if let Some(v)=c.ap {ui.label(format!("{v} PA"));}
+                        if let Some(v)=c.mp {ui.label(format!("{v} PM"));}
+                    });
+                    if ui.add_enabled(s.target.is_some()&&!s.ocr_busy(),egui::Button::new("Actualiser les caractéristiques")).clicked(){s.refresh_character();}
+                });
                 ui.heading("Diagnostic visuel");
                 ui.label("Activez le jeu. Ouvrez C manuellement pour contrôler le rectangle, ou lancez une lecture complète.");
                 ui.add_space(8.0);
@@ -162,6 +163,9 @@ impl eframe::App for App {
                     for (i,label) in ["Vitalité","Force","Intelligence","Chance","Agilité","Sagesse"].iter().enumerate(){ui.label(*label);ui.label(s.character.stats[i].map(|v|v.to_string()).unwrap_or("Inconnu".into()));ui.end_row();}
                 });
                 ui.separator();
+                ui.heading("Détection directe des monstres");
+                if ui.button(if s.monster_test{"Arrêter la détection"}else{"Détecter les monstres"}).clicked(){s.toggle_monsters();}
+                if ui.add_enabled(s.monster_test,egui::Button::new("Tester un clic unique")).clicked(){s.request_monster_click();}ui.separator();
                 ui.heading("OCR des groupes");
                 if ui.button(if s.farm_manual{"Arrêter le test manuel"}else{"Tester les rectangles avec Z manuel"}).clicked(){s.toggle_farm_manual();}
                 ui.label("Détection continue sur la fenêtre sélectionnée. Affichez les groupes avec Z : turquoise = bandeau complet.");
@@ -183,20 +187,9 @@ impl eframe::App for App {
                     }
                 });
             }
-            else if self.page==3 {ui.heading("Détection directe des monstres");if ui.button(if s.monster_test{"Arrêter la détection"}else{"Détecter les monstres"}).clicked(){s.toggle_monsters();}if ui.add_enabled(s.monster_test,egui::Button::new("Tester un clic unique")).clicked(){s.request_monster_click();}ui.separator();ui.heading("Analyse des groupes");if ui.button("Analyser / annuler les groupes").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());}
-            else if self.page==4 || self.page==9 {
-                egui::ScrollArea::vertical().id_salt(("combat_settings",self.page,s.id)).show(ui, |ui| {
-                    if self.page==4 {
-                        s.combat_ui(ui,&self.shortcuts);
-                    } else {
-                        s.invocation_ui(ui,&self.shortcuts);
-                        ui.separator();
-                        self.shortcuts.ui(ui);
-                    }
-                });
-            }
-            else if self.page==10 {s.input.ui(ui,s.target);ui.separator();ui.heading("Diagnostic des groupes");if ui.button("Lancer / annuler l’analyse Z").clicked(){s.toggle_farm();}ui.label(s.farm_status());farm_xp_table(ui,s.farm_results());for g in s.farm_results(){ui.label(format!("Niveau OCR : {:?} | XP OCR : {:?}",g.raw_level,g.raw_xp));}}
-            else {ui.label("Module non implémenté.");}
+            else if self.page==3 {self.shortcuts.ui(ui);}
+            else if self.page==4 {s.input.ui(ui,s.target);}
+            });
         });
         s.snapshot_ui(ctx);
         if self.sessions.iter().any(|s|s.target.is_some()) {let hz=self.sessions.iter().filter(|s|s.panel_test && s.running()).filter_map(|s|s.target).map(vision::refresh_hz).max();ctx.request_repaint_after(hz.map_or(Duration::from_millis(100),|hz|Duration::from_secs_f64(1.0/hz.max(1) as f64)));}

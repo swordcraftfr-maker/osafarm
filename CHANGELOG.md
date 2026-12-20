@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- Cinq rubriques et résumé des invocations sur le tableau de bord. Noms, priorités, objectifs par combat, estimation après clic, confirmation manuelle et compte restant.
+- Sauvegarde locale de profils numérotés avec calibration de la barre et filtre de couleur. Chargement en pause après validation.
+- Détection des nouvelles lignes horodatées de fin de combat, y compris les occurrences multiples dans la même minute. Localisation de la croix de victoire, nouvelle tentative bornée et vérification de la fermeture.
+- Tests de profils, quotas, interface, changement de combat, chat et fermeture simulée. Horloge contrôlée dans les tests sensibles à la charge.
+
 ## 0.12.8
 
 - Détection des couleurs d’invocation indépendante de la palette de terrain par défaut. L’ancien mode reste disponible.

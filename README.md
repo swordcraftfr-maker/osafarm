@@ -1,9 +1,26 @@
-# OsaFarm 0.12.8
+# OsaFarm 0.13.0
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
 ## Installation
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
+
+## Préparer les invocations
+
+Le tableau de bord résume le combat et le dernier état des créatures. **Vision & OCR** regroupe les outils de personnage, de capture et de détection des groupes. Les commandes clavier restent accessibles dans **Raccourcis**.
+
+1. Sélectionne la fenêtre du jeu. Dans **Combat → Choisir les sorts d’invocation**, coche les emplacements et nomme chaque créature. Les flèches changent la priorité.
+2. Règle **Objectif** pour chaque emplacement. Par exemple, avec deux Tofus et un Bouftou, utilise respectivement 2 et 1. La valeur 0 conserve le fonctionnement sans plafond. Décoche un sort pour le désactiver.
+3. Vérifie les raccourcis et utilise **Capturer et calibrer** pour la barre. Le réglage de la pipette se trouve dans **Diagnostic des cases et réglage de la teinte**.
+4. Choisis un numéro de profil et clique sur **Sauvegarder**. Le fichier local `profiles/combat-N.json` contient les noms, l’ordre, la sélection, les objectifs, les compteurs, la calibration des icônes et le filtre de couleur. Une sauvegarde remplace celle du même numéro. **Charger et mettre en pause** désarme la session. Les raccourcis globaux et la méthode de clic restent indépendants. Recalibre la barre si la taille du jeu change.
+
+Chaque entrée en combat réinitialise les compteurs et garde les objectifs. Un sort reste limité à une tentative par tour. La modification de la grille après un clic produit une **estimation** qui compte dans le quota. Un échec de transmission, une grille inchangée ou un redimensionnement ne l’incrémentent pas. Le jeu peut refuser un sort ou une créature peut mourir. Corrige alors **Présents**, ou clique sur **Confirmer** si la valeur est juste. Le compteur ne suit pas automatiquement les morts. Les derniers nombres restent visibles après la fin.
+
+## Fin de combat
+
+Laisse le chat français visible en bas à gauche, avec les heures entre crochets. OsaFarm relève la dernière ligne « Combat terminé » contenant « Fin de combat » et son nombre d’occurrences dans la minute. Deux lectures concordantes d’un changement peuvent terminer le combat en l’absence de signal actif. Si le chat défile, masque une ligne ou remplace une ligne identique dans la même minute, cette indication peut manquer. Aucun texte brut du chat n’est enregistré.
+
+Le panneau doré et sa croix sont recherchés indépendamment du chat. Avec l’engagement armé, deux captures stables autorisent un clic sur la croix, puis une seule nouvelle tentative après au moins 1,2 s si elle est toujours détectée. Sans croix, un panneau de résultat corroboré par le titre OCR ou le chat permet un seul Échap. Une ligne de chat seule ne déclenche aucune fermeture. La reprise attend deux captures sans panneau. Si le résultat reste ouvert, vérifie la méthode de clic et ferme-le manuellement. Le journal indique `TRANSITION CHAT_END`, `RESULT DISMISS` et `RESULT CLOSED` selon les signaux observés.
 
 ## Clics de combat et surcouche
 
@@ -31,12 +48,12 @@ Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.12.8)
+## État actuel (0.13.0)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
 
-Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie demande une victoire confirmée ou quatre captures successives sans ces signaux, hors chargement et écran de résultat. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures de la même phase (cadence cible de 250 ms) autorisent F1 en placement ou un sort sur « FIN DE TOUR » ; F1 est limité à trois tentatives espacées d’au moins 750 ms par combat. « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
+Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie utilise le panneau ou le chat. À défaut, quatre captures successives sans ces signaux, hors chargement et écran de résultat, permettent une sortie d’issue inconnue. Une lecture du chat en cours peut prolonger cette vérification jusqu’à deux secondes depuis la disparition des signaux. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures de la même phase (cadence cible de 250 ms) autorisent F1 en placement ou un sort sur « FIN DE TOUR » ; F1 est limité à trois tentatives espacées d’au moins 750 ms par combat. « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
 
 Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d’un losange nouvellement coloré et aligné avec la grille. Un contour marqué au cœur de la case peut l’exclure. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
 

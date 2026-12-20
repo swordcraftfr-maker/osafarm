@@ -4,6 +4,14 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.13.0 — suivi des invocations et fin de combat
+
+- Navigation réduite à cinq pages. Les outils de personnage et de groupes sont conservés dans Vision & OCR.
+- `src/session/plan.rs` gère les objectifs, l’état manuel et estimé, ainsi que les profils JSON locaux validés avant application. Le masque des objectifs atteints est distinct de celui des tentatives du tour. Ne pas déduire une présence certaine de la disparition de la grille.
+- `src/session/result.rs` localise une croix dans un bandeau de résultat et suit les occurrences horodatées du chat. Les lectures Tesseract passent par le pool borné. Aucun lancement de lecture du chat pendant un ciblage en attente. Un clic de fermeture utilise la méthode de combat choisie.
+- Vérification locale sur les recadrages fournis avec Tesseract Linux. Deux occurrences à 00:50 et croix vers (549, 69) sur le recadrage 708 × 322. Résultats retrouvés après insertion sur fond uni à 1280 × 720 et 2560 × 1441. Les captures privées restent hors du dépôt.
+- 100 tests Linux réussis en parallèle puis en série. Vérification croisée Windows x64 GNU réussie. Clippy signale des avertissements. Les essais en jeu restent nécessaires pour vérifier le traitement du clic, les thèmes du chat et les variations d’échelle. Le formatage global historique reste à reprendre.
+
 ## Version 0.12.8 — teinte des cases
 
 - Le mode Couleur seule utilise la teinte HSV dans le secteur bleu. Il retire le bleu préexistant avant de construire les composantes connexes. Il exclut les pixels trop proches du gris et contrôle les contours forts au cœur de la case avant sélection. Aucun vote sur la palette du terrain. Le filtre de la 0.12.7 reste sélectionnable.

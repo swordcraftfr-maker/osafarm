@@ -3,7 +3,7 @@ use super::{
     components_from_mask, geo, grid_neighbors, summon_rejection, valid, Bounds, Color32, ColorImage,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Detector {
     Tint { hue: i16, tolerance: i16 },
     Terrain,
