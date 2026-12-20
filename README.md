@@ -1,4 +1,4 @@
-# OsaFarm 0.13.1
+# OsaFarm 0.13.2
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -56,12 +56,12 @@ Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.13.1)
+## État actuel (0.13.2)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.
 
-Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie utilise le panneau ou le chat. À défaut, quatre captures successives sans ces signaux, hors chargement et écran de résultat, permettent une sortie d’issue inconnue. Une lecture du chat en cours peut prolonger cette vérification jusqu’à deux secondes depuis la disparition des signaux. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures de la même phase (cadence cible de 250 ms) autorisent F1 en placement ou un sort sur « FIN DE TOUR » ; F1 est limité à trois tentatives espacées d’au moins 750 ms par combat. « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
+Le bouton vert ou une zone de placement reconnue fait entrer en combat. Un bouton grisé reconnaissable maintient le combat sans autoriser d’action. La sortie utilise le panneau ou le chat. À défaut, quatre captures successives sans ces signaux, hors chargement et écran de résultat, permettent une sortie d’issue inconnue. Une lecture du chat en cours peut prolonger cette vérification jusqu’à deux secondes depuis la disparition des signaux. En combat, aucun clic de groupe ; le test des monstres reste visuel. Deux captures concordantes autorisent le clic sur « PRÊT » ou un sort sur « FIN DE TOUR ». « FIN DE TOUR » permet aussi d’envoyer le raccourci « Passer son tour » s’il est configuré, une fois les tentatives d’invocation terminées.
 
 Après le raccourci de sort, OsaFarm compare la capture à la précédente. Il vise le centre d’un losange nouvellement coloré et aligné avec la grille. Un contour marqué au cœur de la case peut l’exclure. Sans case confirmée (y compris une case isolée sans repère de grille), aucun clic n'est envoyé : le bandeau et le journal l’indiquent avant le passage au sort suivant. Chaque nouveau combat repart du premier emplacement configuré. Les seuils géométriques recalibrés sont regroupés dans `src/capture_geometry.rs`, avec pour référence la disposition du jeu en français sur une zone client de 1280 × 720 (hors bordures). Les anciennes tailles minimales de capture deviennent des bornes de proportions : une petite capture proportionnée n'est plus rejetée par sa seule taille. Les thèmes, zooms et occultations fins restent à valider en jeu sous Windows.
 
@@ -71,9 +71,12 @@ Sur la carte, l’engagement attend deux captures concordantes avant le premier 
 
 La détection hors combat inclut désormais les petites silhouettes mesurées sur la capture d’Incarnam, même à 2560 px de large. Le nombre affiché reste un nombre de silhouettes candidates, pas un décompte de groupes ; leur stabilité et la confirmation d’engagement sont vérifiées séparément.
 
-Pour un F1 lent, comparez `ACTION F1` avec `F1 PHASE_CHANGED` (tour actif observé et délai depuis le dernier envoi accepté), ou cherchez `F1 UNCONFIRMED` (placement toujours visible après le dernier délai). Ces lignes distinguent un envoi Win32 d’un changement d’écran ; elles ne mesurent pas un temps de réponse garanti.
+### Validation du placement
 
-Si le placement reste visible après F1 et que PRÊT est détecté, le deuxième essai clique sur ce bouton (`ACTION READY CLICK`). Le bouton peut aussi servir si le clavier n’est pas validé. Une grille seule ne suffit jamais à déclencher un clic.
+- **PRÊT vert** au même centre sur deux captures de même taille → clic au centre dès la première tentative, avec la méthode sélectionnée dans Combat. Au maximum trois essais espacés d’au moins 750 ms, uniquement si le bouton est encore reconnu.
+- **Bouton disparu ou désactivé** après détection → attente du tour, même si les cases de placement restent visibles. Dès le premier tour confirmé, les commandes de placement sont bloquées jusqu’au combat suivant.
+- **Grille de placement seule** → F1 reste un secours avant toute détection de PRÊT et avant le premier tour. Les trois tentatives clavier éventuelles ne consomment pas les tentatives de clic.
+- Le journal distingue `ACTION READY CLICK` avec le centre mesuré, `ACTION F1` pour le secours, `READY PHASE_CHANGED` pour le passage au tour actif et `READY UNCONFIRMED` si la phase reste inchangée. Un retour positif de Windows ne garantit pas la validation en jeu.
 
 Pour un sort muet, comparez `INVOCATION SELECT`, `INVOCATION SCAN` et `INVOCATION TARGET` ou `INVOCATION NO TARGET`. En tour actif, l’intervalle minimal entre captures est de 125 ms. La recherche peut cliquer une case confirmée dès la première capture exploitable après 80 ms ; elle continue jusqu’à la capture suivant 900 ms si aucune case n’est confirmée. Un clic transmis ne confirme pas l’apparition de la créature.
 

@@ -4,6 +4,13 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.13.2 — priorité au bouton PRÊT
+
+- Détection du libellé court centré sur le bouton vert par géométrie des pixels clairs. Le modèle long FIN DE TOUR reste distinct. Un rectangle vert vide ne déclenche plus de clic. Un bouton grisé maintient le combat sans action.
+- Le centre et les dimensions de capture doivent rester stables sur deux lectures. Le clic est prioritaire dès le premier essai. Après observation de PRÊT, aucune bascule vers F1 si la grille persiste. Un premier tour confirmé clôt le placement.
+- Rejeu local du recadrage 314 × 234 fourni, inséré sans étirement à trois tailles de client (1280 × 720, 2048 × 1017, 2560 × 1441). Zone verte de 176 × 44 et centre local (132, 140). Sur trois images consécutives par scénario, un clic simulé et aucune touche. Validation Windows en jeu encore nécessaire.
+- 108 tests réussis sous Linux. Vérification croisée Windows x64 GNU réussie. Clippy signale des avertissements et le formatage global reste non conforme.
+
 ## Version 0.13.1 — détection et engagement des groupes
 
 - `src/farming/silhouettes.rs` compare le contraste sur seize rayons à huit tailles. La détection exige une silhouette voisine de taille comparable et un alignement compatible avec la grille. Les doublons sont éliminés avant de compléter la liste avec le filtre historique.

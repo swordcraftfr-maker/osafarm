@@ -154,7 +154,7 @@ fn components_from_mask(w: usize, mut mask: Vec<bool>) -> impl Iterator<Item = B
     })
 }
 
-fn has_end_turn_label(image: &ColorImage, button: Bounds, ink_min: u8) -> bool {
+fn text_bounds(image: &ColorImage, button: Bounds, ink_min: u8) -> Option<Bounds> {
     let ink = |c: Color32| c.r().min(c.g()).min(c.b()) >= ink_min;
     let stride = image.size[0];
     let (w, h) = (button.width(), button.height());
@@ -166,7 +166,40 @@ fn has_end_turn_label(image: &ColorImage, button: Bounds, ink_min: u8) -> bool {
             }
         }
     }
-    let Some(text) = text else {
+    text
+}
+
+// PRÊT has a compact, centred label. Reject blank green rectangles,
+// solid highlights and unreadable long labels instead of clicking them.
+fn has_ready_label(image: &ColorImage, button: Bounds) -> bool {
+    let Some(text) = text_bounds(image, button, 175) else { return false; };
+    let (x, y) = button.center();
+    let (tx, ty) = text.center();
+    let (w, h) = (button.width() as f32, button.height() as f32);
+    if !between(text.width() as f32 / w, (0.18, 0.41))
+        || !between(text.height() as f32 / h, (0.16, 0.49))
+        || (x-tx).abs() > w*0.06 || (y-ty).abs() > h*0.13
+        || !between(text.fill(), (0.15, 0.76)) {
+        return false;
+    }
+    // Require visible ink in all four quarters of the compact label.
+    let mut bands = [0; 4];
+    for y in text.top..=text.bottom {
+        for x in text.left..=text.right {
+            let c = image.pixels[y * image.size[0] + x];
+            if c.r().min(c.g()).min(c.b()) >= 175 {
+                bands[(x-text.left)*4/text.width()] += 1;
+            }
+        }
+    }
+    bands.into_iter().all(|n| n*16 >= text.area)
+}
+
+fn has_end_turn_label(image: &ColorImage, button: Bounds, ink_min: u8) -> bool {
+    let ink = |c: Color32| c.r().min(c.g()).min(c.b()) >= ink_min;
+    let stride = image.size[0];
+    let (w, h) = (button.width(), button.height());
+    let Some(text) = text_bounds(image,button,ink_min) else {
         return false;
     };
     if !between(text.width() as f32 / w as f32, LABEL_WIDTH)
@@ -197,24 +230,32 @@ pub enum ActionLabel {
     EndTurn,
 }
 
-pub struct ActionButton(Bounds);
+pub struct ActionButton(Bounds,ActionLabel);
 
-/// Detect the shared button face without requiring a readable label.
-pub fn action_button(image: &ColorImage) -> Option<ActionButton> {
-    if !valid(image) {
-        return None;
-    }
+fn button_faces(image: &ColorImage) -> impl Iterator<Item=Bounds> + '_ {
     components(image, |c| matches_rgb(c, BUTTON_RGB))
         .filter(|button| {
             between(button.height() as f32 / image.size[1] as f32, BUTTON_HEIGHT)
                 && between(button.aspect(), BUTTON_ASPECT)
                 && button.fill() >= BUTTON_FILL
         })
-        .max_by_key(|button| button.area)
-        .map(ActionButton)
 }
 
-/// A grey FIN DE TOUR can hold an existing combat, but never start one.
+pub fn action_button(image: &ColorImage) -> Option<ActionButton> {
+    if !valid(image) { return None; }
+    button_faces(image).filter_map(|face| {
+        let label = if has_end_turn_label(image, face, INK_MIN) {
+            ActionLabel::EndTurn
+        } else if has_ready_label(image,face) {
+            ActionLabel::Ready
+        } else {
+            return None;
+        };
+        Some(ActionButton(face,label))
+    }).max_by_key(|button|button.0.area)
+}
+
+/// Disabled action buttons can hold an existing combat, but never start one.
 pub fn inactive_action_button(image: &ColorImage) -> bool {
     if !valid(image) {
         return false;
@@ -223,7 +264,7 @@ pub fn inactive_action_button(image: &ColorImage) -> bool {
         && c.r().max(c.g()).max(c.b()) - c.r().min(c.g()).min(c.b()) <= 32)
         .any(|button| between(button.height() as f32 / image.size[1] as f32, (0.02, 0.13))
             && between(button.aspect(), (2.2, 5.0)) && button.fill() >= BUTTON_FILL
-            && has_end_turn_label(image, button, 160))
+            && (has_end_turn_label(image, button, 160) || has_ready_label(image,button)))
 }
 
 /// Without the HUD, require opposing tiles or a coherent blue grid. A single
@@ -271,13 +312,7 @@ impl ActionButton {
         (x.round() as i32, y.round() as i32)
     }
 
-    pub fn visual_label(&self, image: &ColorImage) -> ActionLabel {
-        if has_end_turn_label(image, self.0, INK_MIN) {
-            ActionLabel::EndTurn
-        } else {
-            ActionLabel::Ready
-        }
-    }
+    pub fn visual_label(&self) -> ActionLabel { self.1 }
 
     pub fn label_mask(&self, image: &ColorImage) -> Vec<u8> {
         let button = self.0;
@@ -688,10 +723,31 @@ pub(crate) mod tests {
         out
     }
 
+    fn paint_ready(frame:&mut ColorImage,left:usize,top:usize){
+        for (i, glyph) in [
+            ["####.","#...#","####.","#....","#...."],
+            ["####.","#...#","####.","#..#.","#...#"],
+            ["#####","#....","####.","#....","#####"],
+            ["#####","..#..","..#..","..#..","..#.."],
+        ].iter().enumerate(){
+            for (row,line) in glyph.iter().enumerate(){
+                for (col,pixel) in line.bytes().enumerate(){
+                    if pixel==b'#' {
+                        let (x,y)=(left+12*i+2*col,top+2*row);
+                        paint(frame,(x,y,x+2,y+2),Color32::WHITE);
+                    }
+                }
+            }
+        }
+        paint(frame,(left+28,top-3,left+30,top-1),Color32::WHITE);
+    }
+
     pub(crate) fn action_frame(has_template: bool) -> ColorImage {
         let mut frame = ColorImage::new([320, 720], Color32::BLACK);
         paint(&mut frame, (24, 42, 200, 86), Color32::from_rgb(147, 171, 12));
-        if has_template {
+        if !has_template {
+            paint_ready(&mut frame,90,58);
+        } else {
             for (y, row) in LABEL.iter().enumerate() {
                 for (x, byte) in row.bytes().enumerate() {
                     if byte == b'#' {
@@ -711,6 +767,20 @@ pub(crate) mod tests {
             else if *pixel==Color32::WHITE {*pixel=Color32::from_rgb(180,180,181);}
         }
         frame
+    }
+
+    #[test]
+    fn disabled_ready_and_larger_blank_panel_never_win_the_click() {
+        let mut frame=action_frame(false);
+        paint(&mut frame,(12,300,260,355),Color32::from_rgb(147,171,12));
+        let button=action_button(&frame).unwrap();
+        assert_eq!(button.center(),(112,64));
+        assert_eq!(button.visual_label(),ActionLabel::Ready);
+        for p in &mut frame.pixels {
+            if matches_rgb(*p,BUTTON_RGB) {*p=Color32::from_rgb(79,81,92);}
+        }
+        assert!(action_button(&frame).is_none());
+        assert!(inactive_action_button(&frame));
     }
 
     #[test]
@@ -753,13 +823,15 @@ pub(crate) mod tests {
             assert!(action_button(&frame).is_none());
         }
         let frame = action_frame(false);
-        assert_eq!(action_button(&frame).unwrap().visual_label(&frame), ActionLabel::Ready);
+        assert_eq!(action_button(&frame).unwrap().visual_label(), ActionLabel::Ready);
         let mut frame = action_frame(true);
-        assert_eq!(action_button(&frame).unwrap().visual_label(&frame), ActionLabel::EndTurn);
+        assert_eq!(action_button(&frame).unwrap().visual_label(), ActionLabel::EndTurn);
         let larger = stretch(&frame, 2);
-        assert_eq!(action_button(&larger).unwrap().visual_label(&larger), ActionLabel::EndTurn);
+        assert_eq!(action_button(&larger).unwrap().visual_label(), ActionLabel::EndTurn);
         paint(&mut frame, (54, 57, 170, 71), Color32::WHITE);
-        assert_eq!(action_button(&frame).unwrap().visual_label(&frame), ActionLabel::Ready);
+        assert!(action_button(&frame).is_none());
+        paint(&mut frame,(24,42,200,86),Color32::from_rgb(147,171,12));
+        assert!(action_button(&frame).is_none());
     }
 
     #[test]
@@ -771,8 +843,8 @@ pub(crate) mod tests {
             (80, 20, false), (20, 10, false), (60, 10, false), (9, 3, false)] {
             let mut frame = ColorImage::new([160, 200], Color32::BLACK);
             paint(&mut frame, (10, 100, 10 + w, 100 + h), lime);
-            assert_eq!(action_button(&frame).is_some(), expected);
-            assert_eq!(action_button(&stretch(&frame, 2)).is_some(), expected);
+            assert_eq!(button_faces(&frame).next().is_some(), expected);
+            assert_eq!(button_faces(&stretch(&frame, 2)).next().is_some(), expected);
         }
     }
 
@@ -781,8 +853,9 @@ pub(crate) mod tests {
         // Measured in game: 1500 x 1400 client, 141 x 44 button (3.1 % of the height).
         let mut frame = ColorImage::new([1500, 1400], Color32::BLACK);
         paint(&mut frame, (1300, 1200, 1441, 1244), Color32::from_rgb(147, 171, 12));
+        paint_ready(&mut frame,1347,1216);
         let button = action_button(&frame).expect("bouton visible sur un client haut");
-        assert_eq!(button.visual_label(&frame), ActionLabel::Ready);
+        assert_eq!(button.visual_label(), ActionLabel::Ready);
         assert!(!button.label_mask(&frame).is_empty());
     }
 

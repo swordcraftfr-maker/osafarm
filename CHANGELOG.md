@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.2
+
+- Clic au centre de PRÊT dès la première tentative après confirmation de sa position. F1 reste réservé au placement sans bouton encore reconnu.
+- Fin des relances clavier sur grille persistante après détection du bouton. Contrôle du libellé, du grisé, des changements de centre et du passage au premier tour.
+- Journalisation du centre du clic et distinction entre la transmission et le changement de phase.
+
 ## 0.13.1
 
 - Détection des groupes de monstres de dos, ombragés ou partiellement masqués. Récupération du haut gauche pour les silhouettes alignées, dédoublonnage et priorité aux cibles dégagées.
