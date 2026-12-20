@@ -1170,6 +1170,13 @@ pub(crate) mod tests {
         assert!(stale.contains("before_blue=") && stale.contains("center_rgb=66,85,162"));
     }
 
+    pub(crate) fn corner_grid() -> (ColorImage, ColorImage) {
+        let (before, mut after) = dim_grid();
+        // Keep only the lower half of the two neighboring diamonds.
+        after.pixels[..164*640].copy_from_slice(&before.pixels[..164*640]);
+        (before,after)
+    }
+
     pub(crate) fn dim_grid() -> (ColorImage, ColorImage) {
         let before = ColorImage::new([640, 360], Color32::from_rgb(186, 184, 89));
         let mut after = before.clone();

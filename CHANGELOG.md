@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.3
+
+- Invocation en angle de mur en mode Couleur seule. Deux fragments alignés sur des axes distincts peuvent confirmer une case entière et dégagée.
+- Cinq tests supplémentaires couvrent les voisins partiels, les éléments bleus préexistants, les obstacles, les aplats de couleur et la vérification après clic.
+
 ## 0.13.2
 
 - Clic au centre de PRÊT dès la première tentative après confirmation de sa position. F1 reste réservé au placement sans bouton encore reconnu.

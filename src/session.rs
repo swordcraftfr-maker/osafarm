@@ -2196,6 +2196,32 @@ mod tests {
     }
 
     #[test]
+    fn corner_grid_clicks_once_and_detects_a_persistent_preview() {
+        let (before,after)=crate::combat_vision::tests::corner_grid();
+        let mut s=Session::new(1);
+        s.engage_armed=true;
+        s.observe_combat(true,false,true,false);
+        s.turn_visual_active=true;
+        s.invocation_attempted=1;
+        s.invocation_pending=Some((Instant::now()-INVOCATION_FIRST_SCAN,0,before));
+        s.test_clock=Some(Instant::now());
+        let keys=Default::default();
+        let sent=std::cell::Cell::new(0);
+        let send=|_:&crate::input::Diagnostic,_:isize,event:CombatInput<'_>| {
+            assert!(matches!(event,CombatInput::Click(320,180)));
+            sent.set(sent.get()+1);
+            Ok(())
+        };
+        s.farm_frame(1,&after,&keys,true,&send);
+        assert_eq!(sent.get(),1);
+        s.click_check.as_mut().unwrap().deadline=Instant::now();
+        s.farm_frame(1,&after,&keys,true,&send);
+        assert_eq!(sent.get(),1);
+        assert!(!s.engage_armed);
+        assert_eq!(s.ready_attempts,0);
+    }
+
+    #[test]
     fn muted_grid_survives_an_animation_without_sending_a_second_key() {
         let mut s = Session::new(1);
         let profile = crate::shortcuts::Profile::default();

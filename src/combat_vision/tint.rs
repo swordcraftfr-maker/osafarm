@@ -91,7 +91,7 @@ impl Detector {
                 summon_rejection(image.size, tile).is_none() && self.filled(image, before, tile)
             })
             .collect();
-        tiles
+        let mut eligible: Vec<_> = tiles
             .iter()
             .copied()
             .filter(|&tile| {
@@ -100,11 +100,91 @@ impl Detector {
                     .copied()
                     .any(|other| grid_neighbors(image.size, tile, other))
             })
+            .collect();
+        // Keep the normal ranking when the full grid is available. The only
+        // clickable component in a corner must still pass filled() above.
+        if eligible.is_empty() {
+            eligible.extend(
+                tiles
+                    .into_iter()
+                    .filter(|&t| self.corner_grid(image, before, t)),
+            );
+        }
+        eligible
+            .into_iter()
             .map(|tile| {
                 let (x, y) = tile.center();
                 (x.round() as i32, y.round() as i32)
             })
             .collect()
+    }
+
+    fn corner_grid(self, image: &ColorImage, before: Option<&ColorImage>, tile: Bounds) -> bool {
+        let (cx, cy) = tile.center();
+        let width = tile.width() as f32;
+        let rx = (width - 1.0) * 0.5;
+        let ry = (tile.height() - 1) as f32 * 0.5;
+        if rx < 10.0 || ry < 5.0 {
+            return false;
+        }
+        // Opposite fragments share an axis and cannot confirm the grid alone.
+        let axes = [(1., 1.), (1., -1.), (2., 0.), (0., 2.)];
+        super::grid_scales(image.size, tile).any(|scale| {
+            let mut votes = 0;
+            for (dx, dy) in axes {
+                if [-1., 1.].into_iter().any(|sign| {
+                    let x = cx + sign * dx * super::GRID_X * width;
+                    let y = cy + sign * dy * super::GRID_Y * width / scale;
+                    self.partial_neighbor(image, before, (x, y), (rx, ry))
+                }) {
+                    votes += 1;
+                    if votes == 2 {
+                        return true;
+                    }
+                }
+            }
+            false
+        })
+    }
+
+    // Sample a fixed lattice inside the expected diamond and just beyond
+    // its rim. A solid blue patch or an unchanged decoration cannot vote.
+    fn partial_neighbor(
+        self,
+        image: &ColorImage,
+        before: Option<&ColorImage>,
+        (cx, cy): (f32, f32),
+        (rx, ry): (f32, f32),
+    ) -> bool {
+        let [w, h] = image.size;
+        if cx - rx < 0. || cy - ry < 0. || cx + rx > (w - 1) as f32 || cy + ry > (h - 1) as f32 {
+            return false;
+        }
+        let (mut core, mut rim) = (0, 0);
+        let (mut inside, mut outside) = (0, 0);
+        for j in -10i32..=10 {
+            let y = (cy + ry * j as f32 / 10.).round() as usize;
+            for i in -10i32..=10 {
+                let radius = i.abs() + j.abs();
+                if radius > 9 && !(12..=13).contains(&radius) {
+                    continue;
+                }
+                let x = (cx + rx * i as f32 / 10.).round() as usize;
+                let index = y * w + x;
+                let changed =
+                    i32::from(self.keep(image.pixels[index], before.map(|b| b.pixels[index])));
+                if radius <= 9 {
+                    core += changed;
+                    inside += 1;
+                } else {
+                    rim += changed;
+                    outside += 1;
+                }
+            }
+        }
+        let coverage = 100 * core / inside;
+        let spill = 100 * rim / outside;
+        coverage >= 46 && spill <= 32 && coverage >= spill + 25
     }
 
     fn filled(self, image: &ColorImage, before: Option<&ColorImage>, tile: Bounds) -> bool {
@@ -193,7 +273,65 @@ impl Detector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat_vision::tests::{blue_only_frames, dim_grid};
+    use crate::combat_vision::tests::{blue_only_frames, corner_grid, dim_grid};
+
+    #[test]
+    fn only_the_intact_diamond_is_clickable_between_wall_fragments() {
+        let (before, after) = corner_grid();
+        for d in [
+            Detector::default(),
+            Detector::default()
+                .sampled(after.pixels[180 * 640 + 320])
+                .unwrap(),
+        ] {
+            assert_eq!(d.centers(&after, None), [(320, 180)]);
+            assert_eq!(d.centers(&after, Some(&before)), [(320, 180)]);
+            assert_eq!(d.target(&before, &after, |_| {}), Some((320, 180)));
+            assert_eq!(d.target(&after, &after, |_| {}), None);
+        }
+    }
+
+    #[test]
+    fn one_fragment_or_a_preexisting_highlight_is_insufficient() {
+        let (before, after) = corner_grid();
+        let d = Detector::default();
+        let mut stale = before.clone();
+        let mut missing = after.clone();
+        for y in 164..=177 {
+            for x in 262..=316 {
+                let i = y * 640 + x;
+                if (289i32 - x as i32).abs() * 13 + (y - 164) as i32 * 27 <= 27 * 13 {
+                    stale.pixels[i] = after.pixels[i];
+                    missing.pixels[i] = before.pixels[i];
+                }
+            }
+        }
+        assert_eq!(d.target(&before, &missing, |_| {}), None);
+        assert_eq!(d.target(&stale, &after, |_| {}), None);
+    }
+
+    #[test]
+    fn corner_does_not_override_obstacles_or_click_into_a_wall() {
+        let (mut before, mut after) = corner_grid();
+        let d = Detector::default();
+        let i = 180 * 640 + 320;
+        before.pixels[i] = Color32::BLACK;
+        assert_eq!(d.target(&before, &after, |_| {}), None);
+        after.pixels[i] = Color32::WHITE;
+        assert!(d.centers(&after, None).is_empty());
+    }
+
+    #[test]
+    fn blue_rectangles_beyond_the_rim_cannot_confirm_a_grid() {
+        let (before, mut after) = corner_grid();
+        let blue = after.pixels[180 * 640 + 320];
+        for y in 148..=176 {
+            for x in [289, 351] {
+                after.pixels[y * 640 + x - 29..y * 640 + x + 30].fill(blue);
+            }
+        }
+        assert_eq!(Detector::default().target(&before, &after, |_| {}), None);
+    }
 
     #[test]
     fn hue_ignores_brightness_but_rejects_neutrals_and_foliage() {

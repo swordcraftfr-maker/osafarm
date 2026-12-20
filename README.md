@@ -1,4 +1,4 @@
-# OsaFarm 0.13.2
+# OsaFarm 0.13.3
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
@@ -45,6 +45,8 @@ Après un clic d’invocation, la première grille exploitable à partir de 1,5 
 
 **Couleur seule** est le mode par défaut. Le détecteur garde les pixels de la teinte choisie qui viennent d’apparaître après le raccourci. Il vérifie la forme des losanges, leur alignement et les contours marqués déjà présents au centre avant le sort. Il n’exige aucune palette de terrain. Le réglage est conservé pendant la session sur la même fenêtre. **Ancien filtre de terrain** rétablit la méthode précédente.
 
+**Près des murs**, si aucune paire de cases complètes ne ressort, le mode Couleur seule cherche des fragments de cases voisines sur deux axes différents de la grille. Les fragments servent uniquement à confirmer la position du losange entier. Le clic reste au centre de ce dernier. Si la seule case visible est elle-même masquée ou si les indices voisins sont insuffisants, le sort reste sans cible.
+
 Pour régler une variante, affiche le sort à la main puis choisis **Voir les cases seules**. Active **Pipette** et clique dans le bleu d’un losange sur l’image figée. **Isoler la couleur** montre les pixels retenus sur fond noir. Ajuste **Tolérance** si nécessaire. Si le décor apparaît aussi, réduis la tolérance. Si les losanges sont troués, augmente-la. **Réinitialiser** revient à 230° ± 27°.
 
 Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La présence de `adaptive=` indique que la deuxième analyse a été exécutée. `selected=None` signifie qu’aucun clic de ciblage n’a été décidé. Si `INVOCATION TARGET` apparaît, vérifier ensuite le retour Windows et la réaction visuelle.
@@ -56,7 +58,7 @@ Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.13.2)
+## État actuel (0.13.3)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.

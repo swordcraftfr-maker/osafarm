@@ -4,6 +4,12 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.13.3 — invocation en bord de mur
+
+- Dans `src/combat_vision/tint.rs`, conserver la sélection normale en présence de voisins entiers. En secours, comparer la couverture de couleur à l’intérieur et à l’extérieur des losanges voisins prédits. Deux axes distincts sont nécessaires. La case visée conserve les contrôles de forme, de remplissage et de contours. Le filtre Terrain et les règles de placement restent inchangés.
+- Rejeu local du recadrage 1039 × 398 fourni. La 0.13.2 écartait le losange complet faute de voisin entier. Avant sélection reconstitué en remplaçant le bleu de la zone par un sol olive. Un clic simulé au point local (329, 189) sur le recadrage et après insertion sans étirement à 1280 × 720, 2048 × 1017 et 2560 × 1441. La grille restée visible déclenche bien le désarmement. La réception du clic et l’apparition de la créature restent à vérifier dans le jeu.
+- 113 tests Linux réussis et vérification croisée Windows x64 GNU réussie. Clippy signale des avertissements. Le module de teinte passe rustfmt, le dépôt complet reste non conforme.
+
 ## Version 0.13.2 — priorité au bouton PRÊT
 
 - Détection du libellé court centré sur le bouton vert par géométrie des pixels clairs. Le modèle long FIN DE TOUR reste distinct. Un rectangle vert vide ne déclenche plus de clic. Un bouton grisé maintient le combat sans action.
