@@ -45,9 +45,7 @@ pub(crate) fn read(data:&[u8],digits:bool,psm:&str)->Result<String,String>{
 pub(crate) fn read_until(data:&[u8],digits:bool,psm:&str,deadline:Instant)->Result<String,String>{
  let deadline=deadline.min(Instant::now()+Duration::from_secs(5));
  if Instant::now()>=deadline{return Err("Délai OCR dépassé".into());}
- let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("ocr").join("5.5.0");
- let exe=std::fs::read_to_string(root.join("executable.txt")).ok().map(|p|std::path::PathBuf::from(p.trim())).unwrap_or_else(||root.join("tesseract.exe"));
- if !exe.is_file(){return Err("Runtime OCR absent : relancez Lancer.cmd".into());}
+ let exe=crate::paths::tesseract().ok_or("OCR absent : installez Tesseract 5.5.0 avec le modèle anglais ou lancez Lancer.cmd.")?;
  let data_dir=exe.parent().ok_or("Chemin OCR invalide")?.join("tessdata");
  let mut cmd=Command::new(exe);
  cmd.arg("--tessdata-dir").arg(data_dir);

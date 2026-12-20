@@ -816,7 +816,7 @@ impl Session {
     fn log_event(&self,event:&str){
         use std::io::Write;
         let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("osafarm-events.log");
+        let path=crate::paths::base().join("osafarm-events.log");
         match std::fs::OpenOptions::new().create(true).append(true).open(path){
             Ok(mut file)=>{if let Err(e)=writeln!(file,"{}.{:03} UTC_EPOCH pid={} session={} {}",stamp.as_secs(),stamp.subsec_millis(),std::process::id(),self.id,event){eprintln!("Journal OsaFarm : {e}");}},
             Err(e)=>eprintln!("Journal OsaFarm : {e}"),

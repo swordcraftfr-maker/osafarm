@@ -1,9 +1,17 @@
-# OsaFarm 0.13.3
+# OsaFarm 0.13.4
 
 Prototype Rust / egui pour Windows 10/11. Utiliser uniquement sur un serveur autorisant ces actions.
 
 ## Installation
 Installer Rust et Visual Studio Build Tools C++, puis lancer Lancer.cmd.
+
+## Compiler un EXE Windows sans console
+
+Ferme OsaFarm puis lance **Build.cmd** à la racine du dépôt sous Windows x64. La console sert à compiler. Le script vérifie le sous-système graphique du binaire et copie **OsaFarm.exe** à côté de Build.cmd. Double-clique ensuite sur **OsaFarm.exe** pour ouvrir uniquement l’interface. Relance Build.cmd après une mise à jour pour renouveler cette copie.
+
+La commande équivalente pour produire le binaire Cargo est `cargo build --release --locked --bin osafarm`. Le résultat se trouve dans `target\release\osafarm.exe`. Le mode Debug conserve la console.
+
+Tu peux copier le seul exécutable dans un dossier accessible en écriture. Les profils et le journal y seront créés. Pour conserver tes réglages, copie aussi le dossier `profiles`. L’OCR nécessite Tesseract 5.5.0 et son modèle anglais sur le PC cible. Build.cmd n’installe rien. Lancer.cmd conserve la préparation de l’OCR. Les emplacements standard de Tesseract sous Program Files et LocalAppData sont reconnus.
 
 ## Détecter et engager les monstres
 
@@ -58,7 +66,7 @@ Dans le journal, `INVOCATION SCAN` donne le résultat final sous `selected=`. La
 
 **Voir les cases seules** fonctionne sans première capture et ne valide pas l’occupation. Consulter `INVOCATION DIAGNOSTIC` dans le journal pour les rejets. L’apparition de la créature reste à vérifier dans le jeu.
 
-## État actuel (0.13.3)
+## État actuel (0.13.4)
 Sessions en mémoire, capture GDI de la zone client de la fenêtre du jeu, diagnostic FPS/latence et overlay BGRA/DWM sur la session sélectionnée. Changer de fenêtre au premier plan ne suspend pas la session ; changer d’onglet de session ou mettre en pause suspend son automatisation. Une fenêtre masquée, minimisée ou qui renvoie une image noire n’est pas exploitable.
 
 Tesseract sert à lire le nom et six caractéristiques, à analyser les bandeaux de groupes et à chercher le titre de victoire. Les résultats restent expérimentaux, comme l’engagement et les invocations. Par défaut, les raccourcis et clics de combat sont envoyés à la fenêtre cible avec `PostMessage`, sans prendre le focus. Un retour positif de Windows ne prouve pas que le jeu a traité le message. Le bandeau affiche la première cause de blocage ; le journal `osafarm-events.log` l’enregistre quand elle change.

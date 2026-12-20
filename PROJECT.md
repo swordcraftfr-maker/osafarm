@@ -4,6 +4,12 @@ Depot public : https://github.com/swordcraftfr-maker/osafarm
 Cible : Windows 10/11, Rust 2021, eframe/egui 0.29, windows-sys 0.59.
 Objectif : prototype externe de reconnaissance visuelle et aide au choix des combats sur serveur autorisant l'automatisation, classe Osamodas.
 
+## Version 0.13.4 — exécutable graphique Windows
+
+- Sous-système Windows en Release. Build.cmd compile sans lancement et vérifie la signature PE, la machine x64 et le sous-système graphique avant copie à la racine.
+- `src/paths.rs` détermine le dossier des profils, du journal et du runtime OCR à partir de l’exécutable. Les lancements Cargo habituels conservent les données à la racine du dépôt. Tesseract reste externe.
+- 115 tests réussis sous Linux et cargo check Release pour Windows x64 GNU réussi. Clippy signale des avertissements et le formatage global reste non conforme. Le script et le lancement graphique restent à valider sous Windows.
+
 ## Version 0.13.3 — invocation en bord de mur
 
 - Dans `src/combat_vision/tint.rs`, conserver la sélection normale en présence de voisins entiers. En secours, comparer la couverture de couleur à l’intérieur et à l’extérieur des losanges voisins prédits. Deux axes distincts sont nécessaires. La case visée conserve les contrôles de forme, de remplissage et de contours. Le filtre Terrain et les règles de placement restent inchangés.

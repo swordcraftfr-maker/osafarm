@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.4
+
+- Build.cmd produit OsaFarm.exe pour Windows x64 sans console au lancement direct en Release.
+- Profils, journal et recherche de Tesseract indépendants du chemin de compilation. Deux tests pour les dossiers de lancement.
+
 ## 0.13.3
 
 - Invocation en angle de mur en mode Couleur seule. Deux fragments alignés sur des axes distincts peuvent confirmer une case entière et dégagée.

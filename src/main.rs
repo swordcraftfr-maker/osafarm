@@ -1,3 +1,6 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod paths;
 mod farming;
 mod capture_geometry;
 mod combat_vision;

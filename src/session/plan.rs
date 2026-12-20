@@ -157,19 +157,21 @@ impl Session {
         Ok(())
     }
     fn profile_file(&mut self, save: bool) -> Result<String, String> {
-        let path = format!("profiles/combat-{}.json", self.plan.number);
+        let dir = crate::paths::base().join("profiles");
+        let path = dir.join(format!("combat-{}.json", self.plan.number));
         if save {
             let bytes = self.encode_plan()?;
-            let tmp = format!("{path}.tmp");
-            fs::create_dir_all("profiles")
+            let tmp = path.with_extension("json.tmp");
+            fs::create_dir_all(&dir)
                 .and_then(|_| fs::write(&tmp, bytes))
                 .and_then(|_| fs::rename(tmp, &path))
                 .map_err(|e| e.to_string())?;
-            Ok(format!("Enregistré · {path}"))
+            Ok(format!("Enregistré · {}", path.display()))
         } else {
             self.apply_plan(&fs::read(&path).map_err(|e| e.to_string())?)?;
             Ok(format!(
-                "Chargé · {path} · session en pause, vérifie les raccourcis"
+                "Chargé · {} · session en pause, vérifie les raccourcis",
+                path.display()
             ))
         }
     }
